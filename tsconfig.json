@@ -1,0 +1,24 @@
+{
+	"compilerOptions": {
+		"baseUrl": ".",
+		"inlineSourceMap": true,
+		"inlineSources": true,
+		"module": "ESNext",
+		"target": "ES2022",
+		"allowJs": true,
+		"strict": true,
+		"noImplicitAny": true,
+		"moduleResolution": "bundler",
+		"resolveJsonModule": true,
+		"importHelpers": true,
+		"isolatedModules": true,
+		"strictNullChecks": true,
+		"lib": [
+			"DOM",
+			"ES2022"
+		]
+	},
+	"include": [
+		"src/**/*.ts"
+	]
+}

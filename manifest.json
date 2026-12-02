@@ -1,0 +1,10 @@
+{
+	"id": "travel-atlas",
+	"name": "Travel Atlas",
+	"version": "0.1.0",
+	"minAppVersion": "1.5.1",
+	"description": "Interactive world and note map for tracking visited, planned, and documented countries, cities, and places from your notes.",
+	"author": "AlexTesl",
+	"authorUrl": "https://github.com/AlexTesl299",
+	"isDesktopOnly": true
+}

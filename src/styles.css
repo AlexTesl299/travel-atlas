@@ -1,0 +1,1008 @@
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+.travel-atlas-world-content {
+	padding: 0 !important;
+	max-width: none !important;
+	overflow: hidden !important;
+	position: relative !important;
+	flex: 1 1 0% !important;
+	min-height: 0 !important;
+	height: calc(100% - var(--header-height, 40px)) !important;
+}
+
+.travel-atlas-map {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	background-color: var(--background-primary);
+}
+
+.travel-atlas-map .maplibregl-ctrl-bottom-right {
+	bottom: 28px;
+}
+
+.travel-atlas-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+	background-color: var(--background-secondary);
+	color: var(--text-muted);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.travel-atlas-map .maplibregl-ctrl-attrib a {
+	color: var(--text-normal);
+}
+
+.travel-atlas-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+	background-color: transparent;
+	filter: invert(0.82);
+}
+
+.travel-atlas-color-swatch {
+	display: inline-block;
+	width: 18px;
+	height: 18px;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	margin-right: 8px;
+	flex-shrink: 0;
+}
+
+.travel-atlas-filter-panel {
+	position: absolute;
+	top: 10px;
+	left: 10px;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 6px 8px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+	max-width: calc(100% - 20px);
+	user-select: none;
+}
+
+.travel-atlas-filter-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.travel-atlas-filter-toggle,
+.travel-atlas-filter-reset {
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	padding: 2px 4px;
+	height: auto;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-normal);
+	cursor: pointer;
+}
+
+.travel-atlas-filter-reset {
+	color: var(--text-muted);
+	font-weight: 400;
+}
+
+.travel-atlas-filter-reset:hover {
+	color: var(--text-normal);
+}
+
+.travel-atlas-filter-reset.is-hidden,
+.travel-atlas-filter-body.is-collapsed {
+	display: none;
+}
+
+.travel-atlas-filter-body {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.travel-atlas-filter-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.travel-atlas-filter-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 8px;
+	height: auto;
+	font-size: 11.5px;
+	line-height: 1.3;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	cursor: pointer;
+	box-shadow: none;
+	opacity: 0.6;
+	transition: opacity 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.travel-atlas-filter-pill:hover {
+	opacity: 0.9;
+	background-color: var(--background-modifier-hover);
+}
+
+.travel-atlas-filter-pill.is-active {
+	opacity: 1;
+	color: var(--text-normal);
+	border-color: var(--text-muted);
+}
+
+.travel-atlas-filter-add-btn {
+	opacity: 0.85;
+	color: var(--text-normal);
+	padding: 3px 7px;
+	font-weight: 600;
+}
+
+.travel-atlas-filter-add-btn:hover {
+	opacity: 1;
+	border-color: var(--interactive-accent);
+}
+
+.travel-atlas-filter-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.travel-atlas-filter-emoji {
+	font-size: 12px;
+	line-height: 1;
+	flex-shrink: 0;
+}
+
+.travel-atlas-hover-card {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 20;
+	display: none;
+	flex-direction: column;
+	gap: 8px;
+	width: 280px;
+	max-width: calc(100% - 16px);
+	padding: 10px 12px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+	pointer-events: none;
+	color: var(--text-normal);
+}
+
+.travel-atlas-hover-card.is-visible {
+	display: flex;
+}
+
+.travel-atlas-hover-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.travel-atlas-hover-title {
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--text-normal);
+	word-break: break-word;
+}
+
+.travel-atlas-hover-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	font-size: 11px;
+	line-height: 1.3;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.travel-atlas-hover-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.travel-atlas-hover-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.travel-atlas-hover-type-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	font-size: 11px;
+	line-height: 1.3;
+	color: var(--text-muted);
+}
+
+.travel-atlas-hover-excerpt {
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--text-muted);
+	word-break: break-word;
+}
+
+.travel-atlas-hover-gmaps {
+	font-size: 11px;
+	line-height: 1.3;
+	color: var(--text-faint);
+}
+
+.travel-atlas-hover-photos {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: 6px;
+}
+
+.travel-atlas-hover-photo {
+	display: block;
+	width: 100%;
+	height: 76px;
+	object-fit: cover;
+	border-radius: var(--radius-s, 4px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+}
+
+.travel-atlas-bind-modal .modal-content {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.travel-atlas-bind-file {
+	font-size: 12px;
+	color: var(--text-muted);
+	word-break: break-all;
+}
+
+.travel-atlas-bind-search-row {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.travel-atlas-bind-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.travel-atlas-bind-search-btn {
+	flex-shrink: 0;
+}
+
+.travel-atlas-bind-results {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-height: 360px;
+	overflow-y: auto;
+}
+
+.travel-atlas-bind-status {
+	padding: 12px 4px;
+	font-size: 13px;
+	color: var(--text-muted);
+	text-align: center;
+}
+
+.travel-atlas-bind-status.is-error {
+	color: var(--text-error);
+}
+
+.travel-atlas-bind-results button.travel-atlas-bind-item {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	gap: 4px;
+	width: 100%;
+	height: auto;
+	padding: 10px 12px;
+	text-align: left;
+	white-space: normal;
+	font-weight: var(--font-normal, 400);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	background-color: var(--background-secondary);
+	color: var(--text-normal);
+	cursor: pointer;
+	box-shadow: none;
+	transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.travel-atlas-bind-results button.travel-atlas-bind-item:hover {
+	background-color: var(--background-modifier-hover);
+	border-color: var(--interactive-accent);
+}
+
+.travel-atlas-bind-item-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.travel-atlas-bind-item-title {
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--text-normal);
+}
+
+.travel-atlas-bind-item-iso {
+	padding: 1px 6px;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	font-size: 11px;
+	color: var(--text-muted);
+	flex-shrink: 0;
+}
+
+.travel-atlas-bind-item-address {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--text-muted);
+}
+
+.travel-atlas-bind-item-coords {
+	font-size: 11.5px;
+	font-family: var(--font-monospace);
+	color: var(--text-faint);
+}
+
+.travel-atlas-bind-paste-block {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.travel-atlas-bind-paste-row {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.travel-atlas-bind-paste-input {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
+.travel-atlas-bind-paste-btn,
+.travel-atlas-bind-pick-btn {
+	flex-shrink: 0;
+}
+
+.travel-atlas-bind-paste-msg {
+	display: none;
+	font-size: 12px;
+	line-height: 1.35;
+	color: var(--text-muted);
+}
+
+.travel-atlas-bind-paste-msg.is-visible {
+	display: block;
+}
+
+.travel-atlas-bind-paste-msg.is-error {
+	color: var(--text-error);
+}
+
+.travel-atlas-bind-gmaps-block {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.travel-atlas-bind-gmaps-label {
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+.travel-atlas-bind-gmaps-row {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.travel-atlas-bind-gmaps-input {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
+.travel-atlas-bind-gmaps-save-btn,
+.travel-atlas-bind-gmaps-open-btn {
+	flex-shrink: 0;
+}
+
+.travel-atlas-bind-gmaps-msg {
+	display: none;
+	font-size: 12px;
+	line-height: 1.35;
+	color: var(--text-muted);
+}
+
+.travel-atlas-bind-gmaps-msg.is-visible {
+	display: block;
+}
+
+.travel-atlas-bind-gmaps-msg.is-error {
+	color: var(--text-error);
+}
+
+.travel-atlas-map.is-picking-point,
+.travel-atlas-map.is-picking-point canvas.maplibregl-canvas {
+	cursor: crosshair !important;
+}
+
+.travel-atlas-pick-banner {
+	position: absolute;
+	top: 10px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 25;
+	display: none;
+	align-items: center;
+	gap: 10px;
+	max-width: calc(100% - 20px);
+	padding: 8px 12px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--interactive-accent);
+	border-radius: var(--radius-m, 8px);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+	color: var(--text-normal);
+	font-size: 13px;
+}
+
+.travel-atlas-pick-banner.is-visible {
+	display: flex;
+}
+
+.travel-atlas-pick-banner-text {
+	line-height: 1.35;
+}
+
+.travel-atlas-pick-cancel {
+	flex-shrink: 0;
+	cursor: pointer;
+}
+
+.travel-atlas-note-content {
+	padding: 0 !important;
+	max-width: none !important;
+	overflow: hidden !important;
+	position: relative !important;
+	flex: 1 1 0% !important;
+	min-height: 0 !important;
+	height: 100% !important;
+}
+
+.travel-atlas-note-stub {
+	position: absolute;
+	inset: 0;
+	z-index: 30;
+	display: none;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 20px;
+	text-align: center;
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+}
+
+.travel-atlas-note-stub.is-visible {
+	display: flex;
+}
+
+.travel-atlas-note-stub-title {
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.travel-atlas-note-stub-desc {
+	max-width: 240px;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--text-muted);
+}
+
+.travel-atlas-note-stub-btn.is-hidden,
+.travel-atlas-note-stub-gmaps-btn.is-hidden {
+	display: none;
+}
+
+.travel-atlas-status-bar-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.travel-atlas-status-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 999px;
+	flex-shrink: 0;
+}
+
+.travel-atlas-status-emoji,
+.travel-atlas-hover-emoji {
+	font-size: 12px;
+	line-height: 1;
+	flex-shrink: 0;
+}
+
+.travel-atlas-status-text {
+	font-size: 12px;
+}
+
+.travel-atlas-emoji-input {
+	width: 56px;
+	max-width: 64px;
+	text-align: center;
+	flex: 0 0 auto;
+}
+
+.travel-atlas-section-desc {
+	margin-bottom: 10px;
+}
+
+.travel-atlas-registry-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-bottom: 16px;
+}
+
+.travel-atlas-registry-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 6px 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	background-color: var(--background-secondary);
+}
+
+.travel-atlas-registry-add-row {
+	border-style: dashed;
+	background-color: transparent;
+}
+
+.travel-atlas-registry-add-btn {
+	margin-left: auto;
+}
+
+.travel-atlas-name-input {
+	flex: 1 1 140px;
+	min-width: 100px;
+}
+
+.travel-atlas-geometry-select {
+	flex: 0 0 auto;
+	min-width: 132px;
+}
+
+.travel-atlas-registry-badge {
+	flex: 0 0 auto;
+	min-width: 78px;
+	text-align: center;
+	padding: 2px 6px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	font-size: 11px;
+	color: var(--text-muted);
+}
+
+.travel-atlas-registry-badge.is-empty {
+	visibility: hidden;
+}
+
+.travel-atlas-registry-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+.travel-atlas-row-action-spacer {
+	display: inline-block;
+	width: 28px;
+	height: 24px;
+	flex-shrink: 0;
+}
+
+.travel-atlas-confirm-message {
+	margin-top: 0;
+	line-height: 1.45;
+	color: var(--text-normal);
+}
+
+.travel-atlas-confirm-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 14px;
+}
+
+.travel-atlas-quick-create-error {
+	display: none;
+	font-size: 12px;
+	color: var(--text-error);
+	margin-top: 4px;
+}
+
+.travel-atlas-quick-create-error.is-visible {
+	display: block;
+}
+
+.travel-atlas-quick-create-modal .setting-item.is-hidden {
+	display: none;
+}
+
+.travel-atlas-quick-create-modal .setting-item-control.is-color-muted input[type="color"] {
+	opacity: 0.35;
+	transition: opacity 120ms ease;
+}
+
+.travel-atlas-type-color-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 58px;
+	flex: 0 0 auto;
+}
+
+.travel-atlas-type-color-btn {
+	padding: 3px 8px;
+	height: auto;
+	font-size: 11.5px;
+	color: var(--text-muted);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+	box-shadow: none;
+	cursor: pointer;
+}
+
+.travel-atlas-type-color-btn:hover {
+	color: var(--text-normal);
+	border-color: var(--interactive-accent);
+}
+
+.travel-atlas-type-color-spacer {
+	display: inline-block;
+	width: 58px;
+	height: 24px;
+}
+
+.travel-atlas-templates-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.travel-atlas-template-empty {
+	padding: 10px 12px;
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	color: var(--text-muted);
+	font-size: 12.5px;
+}
+
+.travel-atlas-template-row {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 9px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 6px);
+	background-color: var(--background-secondary);
+}
+
+.travel-atlas-template-row.is-missing {
+	border-color: var(--text-error, #e5534b);
+	background-color: rgba(229, 83, 75, 0.08);
+}
+
+.travel-atlas-template-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.travel-atlas-template-title-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.travel-atlas-template-name {
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.travel-atlas-template-missing-badge {
+	font-size: 11px;
+	font-weight: 600;
+	padding: 2px 7px;
+	border-radius: 999px;
+	color: var(--text-error, #e5534b);
+	border: 1px solid var(--text-error, #e5534b);
+	background-color: rgba(229, 83, 75, 0.12);
+}
+
+.travel-atlas-template-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.travel-atlas-template-path {
+	font-size: 12px;
+	font-family: var(--font-monospace);
+	color: var(--text-muted);
+	word-break: break-word;
+}
+
+.travel-atlas-template-row.is-missing .travel-atlas-template-path {
+	color: var(--text-error, #e5534b);
+}
+
+.travel-atlas-template-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	align-items: center;
+}
+
+.travel-atlas-template-empty-tags {
+	font-size: 12px;
+	color: var(--text-faint);
+}
+
+.travel-atlas-template-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	font-size: 11.5px;
+	color: var(--text-muted);
+}
+
+.travel-atlas-template-tag.is-default {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+	font-weight: 500;
+}
+
+.travel-atlas-template-type-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.travel-atlas-template-footer {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: 16px;
+}
+
+.travel-atlas-template-modal .setting-item-control {
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.travel-atlas-template-path-input {
+	min-width: 220px;
+}
+
+.travel-atlas-template-path-warning {
+	display: none;
+	font-size: 12px;
+	color: var(--text-error, #e5534b);
+	margin: -6px 0 8px 0;
+}
+
+.travel-atlas-template-path-warning.is-visible {
+	display: block;
+}
+
+.travel-atlas-template-type-grid {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+button.travel-atlas-template-type-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 10px;
+	height: auto;
+	font-size: 12px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	box-shadow: none;
+	cursor: pointer;
+}
+
+button.travel-atlas-template-type-pill:hover {
+	color: var(--text-normal);
+}
+
+button.travel-atlas-template-type-pill.is-selected {
+	color: var(--text-normal);
+	border-color: var(--interactive-accent);
+	background-color: var(--background-secondary);
+}
+
+button.travel-atlas-template-type-pill.is-default-pill.is-selected {
+	font-weight: 600;
+}
+
+.travel-atlas-create-note-modal .setting-item.is-hidden {
+	display: none;
+}
+
+.travel-atlas-create-template-info {
+	font-size: 12px;
+	color: var(--text-muted);
+	margin: -4px 0 8px 0;
+}
+
+.travel-atlas-create-template-info.is-hidden {
+	display: none;
+}
+
+.travel-atlas-create-path-input {
+	width: 100%;
+	min-width: 240px;
+}
+
+.travel-atlas-create-meta {
+	font-size: 12px;
+	color: var(--text-muted);
+	margin-bottom: 10px;
+	padding: 6px 8px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-secondary);
+}
+
+.travel-atlas-create-folder-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: -6px 0 10px 0;
+}
+
+.travel-atlas-create-folder-chips.is-hidden {
+	display: none;
+}
+
+button.travel-atlas-create-folder-chip {
+	padding: 3px 9px;
+	height: auto;
+	font-size: 11.5px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	box-shadow: none;
+	cursor: pointer;
+}
+
+button.travel-atlas-create-folder-chip:hover {
+	color: var(--text-normal);
+}
+
+button.travel-atlas-create-folder-chip.is-active {
+	color: var(--text-normal);
+	border-color: var(--interactive-accent);
+	background-color: var(--background-secondary);
+}
+
+.travel-atlas-create-path-preview {
+	font-size: 12px;
+	font-family: var(--font-monospace);
+	color: var(--text-muted);
+	margin-top: 2px;
+	word-break: break-word;
+}
+
+.travel-atlas-mm-status {
+	margin-top: 6px;
+	margin-bottom: 14px;
+	padding: 10px 12px;
+	border-radius: var(--radius-s, 6px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--text-muted);
+}
+
+.travel-atlas-mm-status.is-hint {
+	border-color: var(--background-modifier-border-hover);
+}
+
+.travel-atlas-mm-status.is-warning {
+	border-color: var(--text-warning, #e5a00d);
+}
+
+.travel-atlas-mm-status.is-ok {
+	border-color: var(--color-green, #22c55e);
+}
+
+.travel-atlas-mm-status-line + .travel-atlas-mm-status-line {
+	margin-top: 4px;
+}
+
+.travel-atlas-create-path-preview.is-conflict {
+	color: var(--text-error, #e5534b);
+}
+
+.travel-atlas-status-dot.is-hidden {
+	display: none;
+}
+
+.travel-atlas-status-dot.is-unbound {
+	background-color: var(--text-faint);
+}
+
+.travel-atlas-status-emoji,
+.travel-atlas-filter-emoji {
+	background-color: transparent;
+}
+
+.travel-atlas-css-probe {
+	display: none;
+}

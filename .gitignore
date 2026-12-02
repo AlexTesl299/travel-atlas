@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build output
+main.js
+
+# Runtime cache, local settings, and backups
+cache.json
+data.json
+backups/
+
+# Local notes and dev helpers
+TZ.md
+.hotreload
