@@ -30,6 +30,7 @@ import {
 	isPlaceTypeFilterEnabled,
 	isStatusFilterEnabled,
 	type MapFilters,
+	type MarkerSizeDraft,
 	readObsidianMapColors,
 } from "./mapStyle";
 import {
@@ -56,12 +57,22 @@ import {
 import { loadNotePreview, type NotePreviewData } from "./notePreview";
 import {
 	getAllStatuses,
+	getAllTypes,
 	getCustomTypes,
 	getStatusColor,
 	getStatusDisplayLabel,
 	getStatusEmoji,
+	getTypeDisplayLabel,
 } from "./registry";
-import { QuickCreateRegistryModal } from "./settings";
+import {
+	clampMarkerSizeOffset,
+	MARKER_SIZE_ALL_FILTER,
+	MAX_MARKER_SIZE_OFFSET,
+	MIN_MARKER_SIZE_OFFSET,
+	QuickCreateRegistryModal,
+	removeMarkerSizeRule,
+	upsertMarkerSizeRule,
+} from "./settings";
 import { tr } from "./i18n";
 
 export const VIEW_TYPE_WORLD_MAP = "travel-atlas-world";
@@ -140,6 +151,14 @@ export class WorldMapView extends ItemView {
 	private filterBodyEl: HTMLElement | null = null;
 	private layersRowEl: HTMLElement | null = null;
 	private statusesRowEl: HTMLElement | null = null;
+	private sizeToggleBtnEl: HTMLButtonElement | null = null;
+	private sizeBodyEl: HTMLElement | null = null;
+	private sizeTypeSelectEl: HTMLSelectElement | null = null;
+	private sizeStatusSelectEl: HTMLSelectElement | null = null;
+	private sizeSliderEl: HTMLInputElement | null = null;
+	private sizeValueEl: HTMLElement | null = null;
+	private sizeAddBtnEl: HTMLButtonElement | null = null;
+	private sizeRulesListEl: HTMLElement | null = null;
 	private collapseBtnEl: HTMLButtonElement | null = null;
 	private resetBtnEl: HTMLButtonElement | null = null;
 	private layerButtons = new Map<LayerFilterKey, HTMLButtonElement>();
@@ -150,6 +169,11 @@ export class WorldMapView extends ItemView {
 	>();
 	private filters: MapFilters;
 	private filtersCollapsed = false;
+	private sizeControlsExpanded = false;
+	private sizeDraftTypeId = MARKER_SIZE_ALL_FILTER;
+	private sizeDraftStatusId = MARKER_SIZE_ALL_FILTER;
+	private sizeDraftOffset = 0;
+	private sizeDraftDirty = false;
 	private resizeObserver: ResizeObserver | null = null;
 	private styleSyncTimer: number | null = null;
 	private hoverTimer: number | null = null;
@@ -290,6 +314,7 @@ export class WorldMapView extends ItemView {
 				this.rebuildCountryEntryMap();
 				this.rebuildLayerFilterButtons();
 				this.rebuildStatusFilterButtons();
+				this.rebuildMarkerSizeControls();
 				this.updateFilterPanelUI();
 				this.scheduleFullStyleSync();
 			}),
@@ -424,7 +449,323 @@ export class WorldMapView extends ItemView {
 
 		this.statusesRowEl = body.createDiv({ cls: "travel-atlas-filter-row" });
 		this.rebuildStatusFilterButtons();
+
+		this.buildMarkerSizeSection(body);
 		this.updateFilterPanelUI();
+	}
+
+	private getActiveMarkerSizeDraft(): MarkerSizeDraft | null {
+		if (!this.sizeDraftDirty) {
+			return null;
+		}
+		return {
+			typeId: this.sizeDraftTypeId,
+			statusId: this.sizeDraftStatusId,
+			sizeOffset: this.sizeDraftOffset,
+		};
+	}
+
+	private formatMarkerSizeOffset(offset: number): string {
+		if (offset > 0) {
+			return `+${offset}`;
+		}
+		return String(offset);
+	}
+
+	private syncMarkerSizeDraftInputs(): void {
+		if (this.sizeTypeSelectEl) {
+			this.sizeTypeSelectEl.value = this.sizeDraftTypeId;
+		}
+		if (this.sizeStatusSelectEl) {
+			this.sizeStatusSelectEl.value = this.sizeDraftStatusId;
+		}
+		if (this.sizeSliderEl) {
+			this.sizeSliderEl.value = String(this.sizeDraftOffset);
+		}
+		if (this.sizeValueEl) {
+			this.sizeValueEl.setText(this.formatMarkerSizeOffset(this.sizeDraftOffset));
+		}
+	}
+
+	private syncMarkerSizesToMap(): void {
+		if (!this.map) {
+			return;
+		}
+		const placesSource = this.map.getSource<GeoJSONSource>("places");
+		const citiesSource = this.map.getSource<GeoJSONSource>("cities");
+		if (!placesSource || !citiesSource) {
+			return;
+		}
+		const entries = this.plugin.noteIndex.getEntries();
+		const previewDraft = this.getActiveMarkerSizeDraft();
+		const placesGeoJSON = buildPlacesGeoJSON(
+			entries,
+			this.plugin.settings,
+			previewDraft,
+		);
+		syncMapEmojiImages(this.map, placesGeoJSON.features);
+		void placesSource.setData(placesGeoJSON);
+		void citiesSource.setData(
+			buildCitiesGeoJSON(
+				entries,
+				this.getCityPolygon,
+				this.plugin.settings,
+				previewDraft,
+			),
+		);
+	}
+
+	private async persistMarkerSizeRules(): Promise<void> {
+		this.rebuildMarkerSizeRulesList();
+		this.updateMarkerSizeToggleUI();
+		this.syncMarkerSizesToMap();
+		await this.plugin.saveSettings();
+	}
+
+	private buildMarkerSizeSection(body: HTMLElement): void {
+		const views = tr().views;
+		const section = body.createDiv({ cls: "travel-atlas-size-section" });
+
+		const toggleBtn = section.createEl("button", {
+			cls: "travel-atlas-size-toggle",
+			attr: {
+				type: "button",
+				"aria-expanded": "false",
+			},
+		});
+		toggleBtn.addEventListener("click", () => {
+			this.sizeControlsExpanded = !this.sizeControlsExpanded;
+			this.updateMarkerSizeToggleUI();
+		});
+		this.sizeToggleBtnEl = toggleBtn;
+
+		const sizeBody = section.createDiv({ cls: "travel-atlas-size-body" });
+		this.sizeBodyEl = sizeBody;
+
+		const builderRow = sizeBody.createDiv({ cls: "travel-atlas-size-builder" });
+
+		const typeSelect = builderRow.createEl("select", {
+			cls: "travel-atlas-size-select",
+			attr: { "aria-label": views.markerSizeTypeAria },
+		});
+		typeSelect.addEventListener("change", () => {
+			this.sizeDraftTypeId = typeSelect.value || MARKER_SIZE_ALL_FILTER;
+			if (this.sizeDraftDirty) {
+				this.syncMarkerSizesToMap();
+			}
+		});
+		this.sizeTypeSelectEl = typeSelect;
+
+		const statusSelect = builderRow.createEl("select", {
+			cls: "travel-atlas-size-select",
+			attr: { "aria-label": views.markerSizeStatusAria },
+		});
+		statusSelect.addEventListener("change", () => {
+			this.sizeDraftStatusId = statusSelect.value || MARKER_SIZE_ALL_FILTER;
+			if (this.sizeDraftDirty) {
+				this.syncMarkerSizesToMap();
+			}
+		});
+		this.sizeStatusSelectEl = statusSelect;
+
+		const sliderWrap = builderRow.createDiv({ cls: "travel-atlas-size-slider-wrap" });
+		const slider = sliderWrap.createEl("input", {
+			cls: "travel-atlas-size-slider",
+			attr: {
+				type: "range",
+				min: String(MIN_MARKER_SIZE_OFFSET),
+				max: String(MAX_MARKER_SIZE_OFFSET),
+				step: "1",
+				value: "0",
+				"aria-label": views.markerSizeSliderAria,
+			},
+		});
+		slider.addEventListener("input", () => {
+			this.sizeDraftOffset = clampMarkerSizeOffset(Number(slider.value));
+			this.sizeDraftDirty = true;
+			if (this.sizeValueEl) {
+				this.sizeValueEl.setText(this.formatMarkerSizeOffset(this.sizeDraftOffset));
+			}
+			this.syncMarkerSizesToMap();
+		});
+		this.sizeSliderEl = slider;
+
+		const valueEl = sliderWrap.createSpan({
+			cls: "travel-atlas-size-value",
+			text: "0",
+		});
+		this.sizeValueEl = valueEl;
+
+		const addBtn = builderRow.createEl("button", {
+			cls: "travel-atlas-filter-pill travel-atlas-size-add-btn",
+			text: views.markerSizeAdd,
+			attr: { type: "button" },
+		});
+		addBtn.addEventListener("click", () => {
+			if (
+				this.sizeDraftTypeId === MARKER_SIZE_ALL_FILTER &&
+				this.sizeDraftStatusId === MARKER_SIZE_ALL_FILTER &&
+				this.sizeDraftOffset === 0
+			) {
+				this.sizeDraftDirty = false;
+				this.syncMarkerSizeDraftInputs();
+				this.syncMarkerSizesToMap();
+				return;
+			}
+			this.plugin.settings.markerSizeRules = upsertMarkerSizeRule(
+				this.plugin.settings.markerSizeRules,
+				{
+					typeId: this.sizeDraftTypeId,
+					statusId: this.sizeDraftStatusId,
+					sizeOffset: this.sizeDraftOffset,
+				},
+			);
+			this.sizeDraftTypeId = MARKER_SIZE_ALL_FILTER;
+			this.sizeDraftStatusId = MARKER_SIZE_ALL_FILTER;
+			this.sizeDraftOffset = 0;
+			this.sizeDraftDirty = false;
+			this.syncMarkerSizeDraftInputs();
+			void this.persistMarkerSizeRules();
+		});
+		this.sizeAddBtnEl = addBtn;
+
+		this.sizeRulesListEl = sizeBody.createDiv({ cls: "travel-atlas-size-rules-list" });
+		this.rebuildMarkerSizeControls();
+		this.updateMarkerSizeToggleUI();
+	}
+
+	private rebuildMarkerSizeControls(): void {
+		const views = tr().views;
+		const settings = this.plugin.settings;
+
+		if (this.sizeTypeSelectEl) {
+			this.sizeTypeSelectEl.empty();
+			this.sizeTypeSelectEl.createEl("option", {
+				text: views.markerSizeAllOption,
+				attr: { value: MARKER_SIZE_ALL_FILTER },
+			});
+			let hasDraftType = this.sizeDraftTypeId === MARKER_SIZE_ALL_FILTER;
+			for (const item of getAllTypes(settings)) {
+				const baseLabel = getTypeDisplayLabel(settings, item.id);
+				const label = item.emoji ? `${item.emoji} ${baseLabel}` : baseLabel;
+				this.sizeTypeSelectEl.createEl("option", {
+					text: label,
+					attr: { value: item.id },
+				});
+				if (item.id === this.sizeDraftTypeId) {
+					hasDraftType = true;
+				}
+			}
+			if (!hasDraftType) {
+				this.sizeDraftTypeId = MARKER_SIZE_ALL_FILTER;
+			}
+		}
+
+		if (this.sizeStatusSelectEl) {
+			this.sizeStatusSelectEl.empty();
+			this.sizeStatusSelectEl.createEl("option", {
+				text: views.markerSizeAllOption,
+				attr: { value: MARKER_SIZE_ALL_FILTER },
+			});
+			let hasDraftStatus = this.sizeDraftStatusId === MARKER_SIZE_ALL_FILTER;
+			for (const item of getAllStatuses(settings)) {
+				const baseLabel = getStatusDisplayLabel(item.id, settings, "filter");
+				const label = item.emoji ? `${item.emoji} ${baseLabel}` : baseLabel;
+				this.sizeStatusSelectEl.createEl("option", {
+					text: label,
+					attr: { value: item.id },
+				});
+				if (item.id === this.sizeDraftStatusId) {
+					hasDraftStatus = true;
+				}
+			}
+			if (!hasDraftStatus) {
+				this.sizeDraftStatusId = MARKER_SIZE_ALL_FILTER;
+			}
+		}
+
+		if (this.sizeAddBtnEl) {
+			this.sizeAddBtnEl.setText(views.markerSizeAdd);
+		}
+
+		this.syncMarkerSizeDraftInputs();
+		this.rebuildMarkerSizeRulesList();
+		this.updateMarkerSizeToggleUI();
+	}
+
+	private formatMarkerRuleTypeLabel(typeId: string): string {
+		const views = tr().views;
+		if (typeId === MARKER_SIZE_ALL_FILTER) {
+			return views.markerSizeAllOption;
+		}
+		const settings = this.plugin.settings;
+		const matched = getAllTypes(settings).find((item) => item.id === typeId);
+		const label = getTypeDisplayLabel(settings, typeId);
+		return matched?.emoji ? `${matched.emoji} ${label}` : label;
+	}
+
+	private formatMarkerRuleStatusLabel(statusId: string): string {
+		const views = tr().views;
+		if (statusId === MARKER_SIZE_ALL_FILTER) {
+			return views.markerSizeAllOption;
+		}
+		const settings = this.plugin.settings;
+		const matched = getAllStatuses(settings).find((item) => item.id === statusId);
+		const label = getStatusDisplayLabel(statusId, settings, "filter");
+		return matched?.emoji ? `${matched.emoji} ${label}` : label;
+	}
+
+	private rebuildMarkerSizeRulesList(): void {
+		if (!this.sizeRulesListEl) {
+			return;
+		}
+		this.sizeRulesListEl.empty();
+		const rules = this.plugin.settings.markerSizeRules ?? [];
+		this.sizeRulesListEl.toggleClass("is-hidden", rules.length === 0);
+
+		const deleteTooltip = tr().views.markerSizeDeleteTooltip;
+		for (const rule of rules) {
+			const row = this.sizeRulesListEl.createDiv({ cls: "travel-atlas-size-rule-row" });
+			const summary = `${this.formatMarkerRuleTypeLabel(rule.typeId)} · ${this.formatMarkerRuleStatusLabel(rule.statusId)} · ${this.formatMarkerSizeOffset(rule.sizeOffset)}`;
+			row.createSpan({
+				cls: "travel-atlas-size-rule-label",
+				text: summary,
+			});
+
+			const delBtn = row.createEl("button", {
+				cls: "travel-atlas-size-delete-btn",
+				text: "×",
+				attr: {
+					type: "button",
+					title: deleteTooltip,
+					"aria-label": deleteTooltip,
+				},
+			});
+			delBtn.addEventListener("click", () => {
+				this.plugin.settings.markerSizeRules = removeMarkerSizeRule(
+					this.plugin.settings.markerSizeRules,
+					rule.id,
+				);
+				void this.persistMarkerSizeRules();
+			});
+		}
+	}
+
+	private updateMarkerSizeToggleUI(): void {
+		const count = this.plugin.settings.markerSizeRules?.length ?? 0;
+		const baseLabel = tr().views.markerSizeLabel;
+		const countSuffix = count > 0 ? ` (${count})` : "";
+		const arrow = this.sizeControlsExpanded ? "▴" : "▾";
+		if (this.sizeToggleBtnEl) {
+			this.sizeToggleBtnEl.setText(`${baseLabel}${countSuffix} ${arrow}`);
+			this.sizeToggleBtnEl.setAttr(
+				"aria-expanded",
+				this.sizeControlsExpanded ? "true" : "false",
+			);
+		}
+		if (this.sizeBodyEl) {
+			this.sizeBodyEl.toggleClass("is-collapsed", !this.sizeControlsExpanded);
+		}
 	}
 
 	private rebuildLayerFilterButtons(): void {
@@ -587,6 +928,7 @@ export class WorldMapView extends ItemView {
 			this.resetBtnEl.toggleClass("is-hidden", !this.hasInactiveFilters());
 		}
 
+		this.updateMarkerSizeToggleUI();
 		for (const [key, btn] of this.layerButtons.entries()) {
 			btn.toggleClass("is-active", this.filters[key]);
 		}
@@ -1963,11 +2305,21 @@ export class WorldMapView extends ItemView {
 		}
 
 		const entries = this.plugin.noteIndex.getEntries();
-		const placesGeoJSON = buildPlacesGeoJSON(entries, this.plugin.settings);
+		const previewDraft = this.getActiveMarkerSizeDraft();
+		const placesGeoJSON = buildPlacesGeoJSON(
+			entries,
+			this.plugin.settings,
+			previewDraft,
+		);
 		syncMapEmojiImages(this.map, placesGeoJSON.features);
 		void placesSource.setData(placesGeoJSON);
 		void citiesSource.setData(
-			buildCitiesGeoJSON(entries, this.getCityPolygon, this.plugin.settings),
+			buildCitiesGeoJSON(
+				entries,
+				this.getCityPolygon,
+				this.plugin.settings,
+				previewDraft,
+			),
 		);
 		this.applyFiltersToMap();
 	}
@@ -1994,14 +2346,41 @@ export class WorldMapView extends ItemView {
 		}
 		const colors = readObsidianMapColors(this.mapContainerEl);
 		const entries = this.plugin.noteIndex.getEntries();
-		const placesGeoJSON = buildPlacesGeoJSON(entries, this.plugin.settings);
+		const previewDraft = this.getActiveMarkerSizeDraft();
+		const placesGeoJSON = buildPlacesGeoJSON(
+			entries,
+			this.plugin.settings,
+			previewDraft,
+		);
 		syncMapEmojiImages(this.map, placesGeoJSON.features);
 		this.clearUnboundCityHoverHighlight();
 		this.hoveredBorderState = { ...EMPTY_HOVERED_BORDERS };
-		this.map.setStyle(
-			buildStyle(colors, this.plugin.settings, entries, this.filters, this.getCityPolygon),
-			{ diff: true },
+		const nextStyle = buildStyle(
+			colors,
+			this.plugin.settings,
+			entries,
+			this.filters,
+			this.getCityPolygon,
 		);
+		if (previewDraft) {
+			nextStyle.sources = {
+				...nextStyle.sources,
+				places: {
+					type: "geojson",
+					data: placesGeoJSON,
+				},
+				cities: {
+					type: "geojson",
+					data: buildCitiesGeoJSON(
+						entries,
+						this.getCityPolygon,
+						this.plugin.settings,
+						previewDraft,
+					),
+				},
+			};
+		}
+		this.map.setStyle(nextStyle, { diff: true });
 	}
 
 	private destroyMap(): void {
@@ -2033,6 +2412,14 @@ export class WorldMapView extends ItemView {
 		this.filterBodyEl = null;
 		this.layersRowEl = null;
 		this.statusesRowEl = null;
+		this.sizeToggleBtnEl = null;
+		this.sizeBodyEl = null;
+		this.sizeTypeSelectEl = null;
+		this.sizeStatusSelectEl = null;
+		this.sizeSliderEl = null;
+		this.sizeValueEl = null;
+		this.sizeAddBtnEl = null;
+		this.sizeRulesListEl = null;
 		this.collapseBtnEl = null;
 		this.resetBtnEl = null;
 		this.layerButtons.clear();

@@ -4,7 +4,7 @@
 
 ## Features
 
-- **World Map view**: Interactive dark-themed vector map styled with Obsidian's CSS theme colors. Renders country polygons, city boundaries (or circular markers), and custom point markers colored by status priority.
+- **World Map view**: Interactive vector map styled with Obsidian's theme colors, clear contrasted country borders, city boundaries (or circular zones when unbound), custom point markers, and a collapsible filter & marker-size panel.
 - **Note Map sidebar**: Automatically follows the currently active travel note, masking surrounding regions (`Note map`) so you see only the active country, city + its places, or point + sibling places in the same city.
 - **Hover preview cards**: Hover over any country, city, or place on the map to preview its title, type/status badges, short summary (or body excerpt), up to 3 resolved images (`> [!gallery]` callouts or standard note embeds), and optional Google Maps indicator.
 - **Two-way note & map binding**:
@@ -105,6 +105,7 @@ By default, YAML keys use Russian names (`src/fields.ts`) for compatibility with
 - **Status bar item**: Displays the active note's map/status indicator and opens a quick-actions menu (bind, pick on map, switch status or type, open Google Maps, open views).
 - **File menu**: Right-clicking a travel note in Obsidian's file explorer/header adds **Bind to map...**, **Open note map**, and **Open in Google Maps**.
 - **World Map interactions**: Left-click opens the note (`Ctrl/Cmd+click` in a new tab); right-click opens context menus to open or navigate to notes, switch status/type, bind existing notes, or create new notes directly from coordinates, cities, or countries.
+- **Filter panel & marker sizing**: Toggle layers, custom types, and statuses, create new types/statuses via `+`, or expand **Marker size ▾** to adjust marker and unbound city-zone scales (`-5` to `+5`) in real time by `(Type, Status)` with live preview, saved rules, and per-rule deletion (without resizing countries or OSM boundary-bound cities).
 
 ## Settings
 

@@ -119,6 +119,13 @@ export interface TranslationTable {
 		stubBindBtn: string;
 		stubGmapsBtn: string;
 		actionNoteStatus: string;
+		markerSizeLabel: string;
+		markerSizeAllOption: string;
+		markerSizeTypeAria: string;
+		markerSizeStatusAria: string;
+		markerSizeSliderAria: string;
+		markerSizeAdd: string;
+		markerSizeDeleteTooltip: string;
 	};
 	menu: {
 		openNote: string;
@@ -457,6 +464,13 @@ const EN_MESSAGES: TranslationTable = {
 		stubBindBtn: "Bind to map",
 		stubGmapsBtn: "Get coordinates from Google Maps",
 		actionNoteStatus: "Note status",
+		markerSizeLabel: "Marker size",
+		markerSizeAllOption: "All",
+		markerSizeTypeAria: "Marker type",
+		markerSizeStatusAria: "Marker status",
+		markerSizeSliderAria: "Marker size scale",
+		markerSizeAdd: "Add",
+		markerSizeDeleteTooltip: "Delete size rule",
 	},
 	menu: {
 		openNote: "Open note",
@@ -839,6 +853,13 @@ const RU_MESSAGES: TranslationTable = {
 		stubBindBtn: "Привязать к карте",
 		stubGmapsBtn: "Взять координаты из Google Карты",
 		actionNoteStatus: "Статус заметки",
+		markerSizeLabel: "Размер значков",
+		markerSizeAllOption: "Все",
+		markerSizeTypeAria: "Тип значка",
+		markerSizeStatusAria: "Статус значка",
+		markerSizeSliderAria: "Масштаб значков",
+		markerSizeAdd: "Добавить",
+		markerSizeDeleteTooltip: "Удалить правило",
 	},
 	menu: {
 		openNote: "Открыть заметку",

@@ -34,7 +34,10 @@ import {
 	type RegistrySource,
 } from "./registry";
 import {
+	clampMarkerSizeOffset,
 	DEFAULT_SETTINGS,
+	MARKER_SIZE_ALL_FILTER,
+	markerSizeOffsetToScale,
 	OPENFREEMAP_PLANET_SOURCE_URL,
 	type Settings,
 } from "./settings";
@@ -234,6 +237,77 @@ const IS_POINT: ExpressionSpecification = [
 	false,
 ];
 
+const MARKER_SIZE_SCALE_EXPR: ExpressionSpecification = [
+	"coalesce",
+	["get", "sizeScale"],
+	1,
+];
+
+export interface MarkerSizeDraft {
+	typeId: string;
+	statusId: string;
+	sizeOffset: number;
+}
+
+/**
+ * Вычисляет итоговый сдвиг размера значка для конкретной пары `(typeId, statusId)`
+ * с учётом специфичности правил и активного черновика предпросмотра.
+ */
+export function resolveMarkerSizeOffset(
+	settings: Pick<Settings, "markerSizeRules"> = DEFAULT_SETTINGS,
+	typeId: string,
+	statusId: string,
+	previewDraft: MarkerSizeDraft | null = null,
+): number {
+	if (previewDraft) {
+		const matchesType =
+			previewDraft.typeId === MARKER_SIZE_ALL_FILTER || previewDraft.typeId === typeId;
+		const matchesStatus =
+			previewDraft.statusId === MARKER_SIZE_ALL_FILTER ||
+			previewDraft.statusId === statusId;
+		if (matchesType && matchesStatus) {
+			return clampMarkerSizeOffset(previewDraft.sizeOffset);
+		}
+	}
+
+	const rules = settings.markerSizeRules ?? [];
+	let bestSpecificity = -1;
+	let bestOffset = 0;
+
+	for (const rule of rules) {
+		const matchesType =
+			rule.typeId === MARKER_SIZE_ALL_FILTER || rule.typeId === typeId;
+		const matchesStatus =
+			rule.statusId === MARKER_SIZE_ALL_FILTER || rule.statusId === statusId;
+		if (!matchesType || !matchesStatus) {
+			continue;
+		}
+		const specificity =
+			(rule.typeId !== MARKER_SIZE_ALL_FILTER ? 2 : 0) +
+			(rule.statusId !== MARKER_SIZE_ALL_FILTER ? 1 : 0);
+		if (specificity >= bestSpecificity) {
+			bestSpecificity = specificity;
+			bestOffset = rule.sizeOffset;
+		}
+	}
+
+	return clampMarkerSizeOffset(bestOffset);
+}
+
+/**
+ * Возвращает числовой множитель размера для значка/зоны без привязки к границе.
+ */
+export function resolveMarkerSizeScale(
+	settings: Pick<Settings, "markerSizeRules"> = DEFAULT_SETTINGS,
+	typeId: string,
+	statusId: string,
+	previewDraft: MarkerSizeDraft | null = null,
+): number {
+	return markerSizeOffsetToScale(
+		resolveMarkerSizeOffset(settings, typeId, statusId, previewDraft),
+	);
+}
+
 export function statusToColor(status: EffectiveStatus, settings: RegistrySource): string {
 	return getStatusColor(status, settings);
 }
@@ -432,9 +506,24 @@ export function buildPointCircleStrokeColorExpression(
 export function buildPointCircleStrokeWidthExpression(
 	settings: RegistrySource = DEFAULT_SETTINGS,
 ): ExpressionSpecification {
+	const strokeScaleExpr: unknown = [
+		"min",
+		1.4,
+		["max", 0.65, MARKER_SIZE_SCALE_EXPR],
+	];
 	const colored = getColoredPointTypes(settings);
 	if (colored.length === 0) {
-		return ["interpolate", ["linear"], ["zoom"], 2, 0.6, 8, 1, 14, 1.4];
+		return [
+			"interpolate",
+			["linear"],
+			["zoom"],
+			2,
+			["*", 0.6, strokeScaleExpr],
+			8,
+			["*", 1, strokeScaleExpr],
+			14,
+			["*", 1.4, strokeScaleExpr],
+		] as unknown as ExpressionSpecification;
 	}
 	const coloredIds = colored.map((item) => item.id);
 	const hasStatusRing: unknown = [
@@ -447,11 +536,11 @@ export function buildPointCircleStrokeWidthExpression(
 		["linear"],
 		["zoom"],
 		2,
-		["case", hasStatusRing, 1.3, 0.6],
+		["*", ["case", hasStatusRing, 1.3, 0.6], strokeScaleExpr],
 		8,
-		["case", hasStatusRing, 2, 1],
+		["*", ["case", hasStatusRing, 2, 1], strokeScaleExpr],
 		14,
-		["case", hasStatusRing, 2.6, 1.4],
+		["*", ["case", hasStatusRing, 2.6, 1.4], strokeScaleExpr],
 	] as unknown as ExpressionSpecification;
 }
 
@@ -665,7 +754,8 @@ export type CityPolygonProvider = (osm: string | null | undefined) => Polygon | 
 export function buildCitiesGeoJSON(
 	entries: readonly TravelNoteEntry[],
 	getCityPolygon?: CityPolygonProvider,
-	settings: RegistrySource = DEFAULT_SETTINGS,
+	settings: Settings = DEFAULT_SETTINGS,
+	previewDraft: MarkerSizeDraft | null = null,
 ): FeatureCollection<Polygon | MultiPolygon> {
 	const features: Array<Feature<Polygon | MultiPolygon>> = [];
 
@@ -674,6 +764,7 @@ export function buildCitiesGeoJSON(
 			continue;
 		}
 		const matchedType = findTypeInRegistry(settings, entry.type);
+		const resolvedTypeId = matchedType ? matchedType.id : entry.type;
 		const filterType =
 			matchedType && !matchedType.builtin ? matchedType.id : BUILTIN_TYPE_IDS.CITY;
 		const realPolygon = entry.osm ? getCityPolygon?.(entry.osm) ?? null : null;
@@ -697,6 +788,12 @@ export function buildCitiesGeoJSON(
 			continue;
 		}
 		const [lat, lon] = entry.coordinates;
+		const zoneScale = resolveMarkerSizeScale(
+			settings,
+			resolvedTypeId,
+			entry.effectiveStatus,
+			previewDraft,
+		);
 		features.push({
 			type: "Feature",
 			id: entry.path,
@@ -709,7 +806,7 @@ export function buildCitiesGeoJSON(
 			},
 			geometry: {
 				type: "Polygon",
-				coordinates: createCirclePolygon(lat, lon, 3),
+				coordinates: createCirclePolygon(lat, lon, 3 * zoneScale),
 			},
 		});
 	}
@@ -723,6 +820,7 @@ export function buildCitiesGeoJSON(
 export function buildPlacesGeoJSON(
 	entries: readonly TravelNoteEntry[],
 	settings: Settings = DEFAULT_SETTINGS,
+	previewDraft: MarkerSizeDraft | null = null,
 ): FeatureCollection<Point> {
 	const features: Array<Feature<Point>> = [];
 
@@ -733,12 +831,22 @@ export function buildPlacesGeoJSON(
 		const [lat, lon] = entry.coordinates;
 		const markerKind = entry.geometry === "city" ? "city" : "point";
 		const matchedType = findTypeInRegistry(settings, entry.type);
+		const resolvedTypeId = matchedType ? matchedType.id : entry.type;
 		const filterType =
 			matchedType && !matchedType.builtin
 				? matchedType.id
 				: entry.geometry === "city"
 					? BUILTIN_TYPE_IDS.CITY
 					: BUILTIN_TYPE_IDS.POINT;
+		const sizeScale =
+			entry.geometry === "point"
+				? resolveMarkerSizeScale(
+						settings,
+						resolvedTypeId,
+						entry.effectiveStatus,
+						previewDraft,
+					)
+				: 1;
 		const typeEmoji =
 			entry.geometry === "city" ? "" : getTypeEmoji(settings, entry.type);
 		const typeColor =
@@ -768,6 +876,7 @@ export function buildPlacesGeoJSON(
 				countryIso: entry.countryIso ?? "",
 				emoji,
 				iconId,
+				sizeScale,
 			},
 			geometry: {
 				type: "Point",
@@ -1201,7 +1310,11 @@ export function buildStyle(
 	const roadMotorwayColor = withAlpha(mixColors(colors.textMuted, colors.textNormal, 0.25), 0.85);
 
 	const countryFillColor = buildCountryFillColorExpression(settings, entries, filters);
-	const countryBorderColor = withAlpha(colors.textNormal, 0.14);
+	const countryBorderCasingColor = withAlpha(backgroundColor, 0.54);
+	const countryBorderColor = withAlpha(
+		mixColors(colors.textMuted, colors.textNormal, 0.48),
+		0.58,
+	);
 	const stateBorderColor = withAlpha(colors.border, 0.55);
 
 	const cityFillExpr = buildCityFillColorExpression(settings);
@@ -1521,6 +1634,19 @@ export function buildStyle(
 				},
 			},
 			{
+				id: "countries-line-casing",
+				type: "line",
+				source: "countries",
+				layout: {
+					"line-cap": "round",
+					"line-join": "round",
+				},
+				paint: {
+					"line-color": countryBorderCasingColor,
+					"line-width": ["interpolate", ["linear"], ["zoom"], 1, 1.8, 4, 2.5, 8, 3.3, 12, 4.0],
+				},
+			},
+			{
 				id: "countries-line",
 				type: "line",
 				source: "countries",
@@ -1530,7 +1656,7 @@ export function buildStyle(
 				},
 				paint: {
 					"line-color": countryBorderColor,
-					"line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.5, 5, 0.8, 10, 1.0],
+					"line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.9, 4, 1.35, 7, 1.7, 11, 2.1],
 				},
 			},
 			{
@@ -1816,15 +1942,15 @@ export function buildStyle(
 						["linear"],
 						["zoom"],
 						1,
-						1.4,
+						["*", 1.4, MARKER_SIZE_SCALE_EXPR],
 						4,
-						2.2,
+						["*", 2.2, MARKER_SIZE_SCALE_EXPR],
 						7,
-						3.4,
+						["*", 3.4, MARKER_SIZE_SCALE_EXPR],
 						11,
-						5,
+						["*", 5, MARKER_SIZE_SCALE_EXPR],
 						15,
-						7,
+						["*", 7, MARKER_SIZE_SCALE_EXPR],
 					],
 					"circle-stroke-color": buildPointCircleStrokeColorExpression(
 						settings,
@@ -1847,15 +1973,15 @@ export function buildStyle(
 						["linear"],
 						["zoom"],
 						1,
-						0.24,
+						["*", 0.24, MARKER_SIZE_SCALE_EXPR],
 						4,
-						0.36,
+						["*", 0.36, MARKER_SIZE_SCALE_EXPR],
 						7,
-						0.54,
+						["*", 0.54, MARKER_SIZE_SCALE_EXPR],
 						11,
-						0.82,
+						["*", 0.82, MARKER_SIZE_SCALE_EXPR],
 						15,
-						1.15,
+						["*", 1.15, MARKER_SIZE_SCALE_EXPR],
 					],
 					"icon-allow-overlap": true,
 					"icon-ignore-placement": true,
@@ -2004,12 +2130,15 @@ export function buildNoteMapRenderState(
 
 	if (entry.geometry === "city") {
 		const realPolygon = entry.osm ? getCityPolygon?.(entry.osm) ?? null : null;
+		const matchedCityType = findTypeInRegistry(settings, entry.type);
+		const cityTypeId = matchedCityType ? matchedCityType.id : entry.type;
+		const zoneScale = resolveMarkerSizeScale(settings, cityTypeId, entry.effectiveStatus);
 		const cityGeometry: Polygon | MultiPolygon | null =
 			realPolygon ??
 			(coords
 				? {
 						type: "Polygon",
-						coordinates: createCirclePolygon(coords[0], coords[1], 3),
+						coordinates: createCirclePolygon(coords[0], coords[1], 3 * zoneScale),
 					}
 				: null);
 
@@ -2264,7 +2393,17 @@ export function buildNoteMapStyle(
 				filter: ["==", ["coalesce", ["get", "iconId"], ""], ""],
 				paint: {
 					"circle-color": buildPointCircleColorExpression(settings),
-					"circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 2.4, 12, 3.8, 16, 5.4],
+					"circle-radius": [
+						"interpolate",
+						["linear"],
+						["zoom"],
+						8,
+						["*", 2.4, MARKER_SIZE_SCALE_EXPR],
+						12,
+						["*", 3.8, MARKER_SIZE_SCALE_EXPR],
+						16,
+						["*", 5.4, MARKER_SIZE_SCALE_EXPR],
+					],
 					"circle-stroke-color": buildPointCircleStrokeColorExpression(
 						settings,
 						backgroundColor,
@@ -2281,7 +2420,17 @@ export function buildNoteMapStyle(
 				filter: ["!=", ["coalesce", ["get", "iconId"], ""], ""],
 				layout: {
 					"icon-image": ["get", "iconId"],
-					"icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.48, 12, 0.72, 16, 1],
+					"icon-size": [
+						"interpolate",
+						["linear"],
+						["zoom"],
+						8,
+						["*", 0.48, MARKER_SIZE_SCALE_EXPR],
+						12,
+						["*", 0.72, MARKER_SIZE_SCALE_EXPR],
+						16,
+						["*", 1, MARKER_SIZE_SCALE_EXPR],
+					],
 					"icon-allow-overlap": true,
 					"icon-ignore-placement": true,
 				},

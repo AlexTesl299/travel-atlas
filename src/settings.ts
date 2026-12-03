@@ -48,6 +48,155 @@ export const DEFAULT_TRAVEL_ROOT_FOLDER = "Путешествия";
 export const DEFAULT_TEMPLATE_FOLDER = "_templates";
 export const DEFAULT_TEMPLATE_FILENAME = "Путешествие - шаблон.md";
 export const DEFAULT_PHOTO_FOLDER = "_resources";
+export const MARKER_SIZE_ALL_FILTER = "all";
+export const MIN_MARKER_SIZE_OFFSET = -5;
+export const MAX_MARKER_SIZE_OFFSET = 5;
+
+export interface MarkerSizeRule {
+	id: string;
+	typeId: string;
+	statusId: string;
+	sizeOffset: number;
+}
+
+/**
+ * Ограничивает сдвиг размера значка на карте допустимым целым диапазоном `[-5, 5]`.
+ */
+export function clampMarkerSizeOffset(raw: unknown): number {
+	if (typeof raw !== "number" || !Number.isFinite(raw)) {
+		return 0;
+	}
+	return Math.max(MIN_MARKER_SIZE_OFFSET, Math.min(MAX_MARKER_SIZE_OFFSET, Math.round(raw)));
+}
+
+/**
+ * Преобразует сдвиг размера `[-5, 5]` в числовой коэффициент масштабирования (`1` при `0`).
+ */
+export function markerSizeOffsetToScale(rawOffset: unknown): number {
+	const offset = clampMarkerSizeOffset(rawOffset);
+	if (offset === 0) {
+		return 1;
+	}
+	if (offset < 0) {
+		return Math.max(0.35, Number((1 + offset * 0.13).toFixed(3)));
+	}
+	return Number((1 + offset * 0.3).toFixed(3));
+}
+
+function normalizeMarkerSizeRuleKey(raw: unknown): string {
+	if (typeof raw !== "string") {
+		return MARKER_SIZE_ALL_FILTER;
+	}
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed.toLowerCase() === MARKER_SIZE_ALL_FILTER) {
+		return MARKER_SIZE_ALL_FILTER;
+	}
+	return normalizeRegistryKey(trimmed) || MARKER_SIZE_ALL_FILTER;
+}
+
+/**
+ * Нормализует список правил изменения размера значков на карте.
+ */
+export function normalizeMarkerSizeRules(raw: unknown): MarkerSizeRule[] {
+	if (!Array.isArray(raw)) {
+		return [];
+	}
+	const usedIds = new Set<string>();
+	const byPair = new Map<string, MarkerSizeRule>();
+
+	for (const item of raw) {
+		if (!item || typeof item !== "object") {
+			continue;
+		}
+		const candidate = item as Partial<MarkerSizeRule>;
+		const typeId = normalizeMarkerSizeRuleKey(candidate.typeId);
+		const statusId = normalizeMarkerSizeRuleKey(candidate.statusId);
+		const sizeOffset = clampMarkerSizeOffset(candidate.sizeOffset);
+		if (
+			typeId === MARKER_SIZE_ALL_FILTER &&
+			statusId === MARKER_SIZE_ALL_FILTER &&
+			sizeOffset === 0
+		) {
+			continue;
+		}
+		const pairKey = `${typeId}\u0000${statusId}`;
+		const rawId =
+			typeof candidate.id === "string" && candidate.id.trim()
+				? candidate.id.trim()
+				: `${typeId}-${statusId}`;
+		const existing = byPair.get(pairKey);
+		const id = existing
+			? existing.id
+			: makeUniqueRegistryId(rawId, usedIds);
+		usedIds.add(id);
+		byPair.set(pairKey, {
+			id,
+			typeId,
+			statusId,
+			sizeOffset,
+		});
+	}
+
+	return Array.from(byPair.values());
+}
+
+/**
+ * Добавляет или обновляет правило размера значков с уникальной парой `(typeId, statusId)`.
+ */
+export function upsertMarkerSizeRule(
+	rules: readonly MarkerSizeRule[],
+	input: {
+		typeId: string;
+		statusId: string;
+		sizeOffset: number;
+	},
+): MarkerSizeRule[] {
+	const typeId = normalizeMarkerSizeRuleKey(input.typeId);
+	const statusId = normalizeMarkerSizeRuleKey(input.statusId);
+	const sizeOffset = clampMarkerSizeOffset(input.sizeOffset);
+	const next = normalizeMarkerSizeRules(rules);
+
+	if (
+		typeId === MARKER_SIZE_ALL_FILTER &&
+		statusId === MARKER_SIZE_ALL_FILTER &&
+		sizeOffset === 0
+	) {
+		return next;
+	}
+
+	const existingIndex = next.findIndex(
+		(item) => item.typeId === typeId && item.statusId === statusId,
+	);
+	if (existingIndex >= 0) {
+		const updated = {
+			...next[existingIndex],
+			sizeOffset,
+		};
+		return [...next.slice(0, existingIndex), ...next.slice(existingIndex + 1), updated];
+	}
+
+	const usedIds = new Set(next.map((item) => item.id));
+	const id = makeUniqueRegistryId(`${typeId}-${statusId}`, usedIds);
+	return [
+		...next,
+		{
+			id,
+			typeId,
+			statusId,
+			sizeOffset,
+		},
+	];
+}
+
+/**
+ * Удаляет правило размера значков по его `id`.
+ */
+export function removeMarkerSizeRule(
+	rules: readonly MarkerSizeRule[],
+	ruleId: string,
+): MarkerSizeRule[] {
+	return rules.filter((item) => item.id !== ruleId);
+}
 
 /**
  * Нормализует базовый URL геокодера Nominatim (поддерживает http/https, удаляет завершающий `/search`, `/lookup` или `/reverse`).
@@ -335,6 +484,7 @@ export interface Settings {
 	noteTemplates: NoteTemplateEntry[];
 	metadataMenuSyncEnabled: boolean;
 	metadataMenuClassName: string;
+	markerSizeRules: MarkerSizeRule[];
 }
 
 export type RawSettingsInput = Partial<Settings> & LegacyRegistrySource;
@@ -354,6 +504,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	noteTemplates: [],
 	metadataMenuSyncEnabled: false,
 	metadataMenuClassName: DEFAULT_METADATA_MENU_CLASS_NAME,
+	markerSizeRules: [],
 };
 
 export interface SettingsPluginHost extends Plugin {
@@ -455,6 +606,7 @@ export function mergeSettings(raw: RawSettingsInput | null | undefined): Setting
 		noteTemplates: normalizeNoteTemplates(raw?.noteTemplates, registry),
 		metadataMenuSyncEnabled: raw?.metadataMenuSyncEnabled === true,
 		metadataMenuClassName: normalizeMetadataMenuClassName(raw?.metadataMenuClassName),
+		markerSizeRules: normalizeMarkerSizeRules(raw?.markerSizeRules),
 	};
 }
 
