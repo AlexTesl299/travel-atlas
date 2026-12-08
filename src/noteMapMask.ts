@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Geometry, MultiPolygon, Polygon } from "geojson";
-import { isPointInGeometry, normalizeLongitude } from "./countries";
+import { isPointInGeometry, normalizeLongitude, unwrapContinuousRing } from "./countries";
 import { cleanQuerySegment } from "./geocoder";
 import { TRAVEL_ROOT_FOLDER, type TravelNoteEntry } from "./noteIndex";
 
@@ -52,32 +52,6 @@ function ensureWinding(ring: Ring, ccw: boolean): Ring {
 		return [...ring].reverse();
 	}
 	return ring;
-}
-
-/**
- * Разворачивает смежные точки кольца по долготе так, чтобы сегменты не прыгали через 360°.
- */
-export function unwrapContinuousRing(ring: readonly number[][]): Ring {
-	if (ring.length === 0) {
-		return [];
-	}
-	let prevX = ring[0][0];
-	const unwrapped: LngLatPoint[] = [[prevX, ring[0][1]]];
-	for (let i = 1; i < ring.length; i++) {
-		let x = ring[i][0];
-		const y = ring[i][1];
-		while (x - prevX > 180) x -= 360;
-		while (x - prevX < -180) x += 360;
-		unwrapped.push([x, y]);
-		prevX = x;
-	}
-
-	// Если кольцо замкнулось со сдвигом на 360° (например, охватывает полюс), оставляем как есть.
-	const endDelta = Math.abs(unwrapped[0][0] - unwrapped[unwrapped.length - 1][0]);
-	if (endDelta > 1e-3) {
-		return ring.map(([x, y]) => [x, y]);
-	}
-	return unwrapped;
 }
 
 function clipRingHalfPlane(

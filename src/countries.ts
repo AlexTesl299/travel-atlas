@@ -47,6 +47,74 @@ function isCrimeaPolygon(topology: CountriesTopology, arcs: number[][]): boolean
 	return minLng > 32 && maxLng < 37 && minLat > 44 && maxLat < 46.5;
 }
 
+/**
+ * Разворачивает смежные точки кольца по долготе так, чтобы сегменты не прыгали через 360°.
+ */
+export function unwrapContinuousRing(ring: readonly number[][]): Array<[number, number]> {
+	if (ring.length === 0) {
+		return [];
+	}
+	let prevX = ring[0][0];
+	const unwrapped: Array<[number, number]> = [[prevX, ring[0][1]]];
+	for (let i = 1; i < ring.length; i++) {
+		let x = ring[i][0];
+		const y = ring[i][1];
+		while (x - prevX > 180) x -= 360;
+		while (x - prevX < -180) x += 360;
+		unwrapped.push([x, y]);
+		prevX = x;
+	}
+
+	// Если кольцо замкнулось со сдвигом на 360° (например, охватывает полюс), оставляем как есть.
+	const endDelta = Math.abs(unwrapped[0][0] - unwrapped[unwrapped.length - 1][0]);
+	if (endDelta > 1e-3) {
+		return ring.map(([x, y]) => [x, y]);
+	}
+	return unwrapped;
+}
+
+/**
+ * world-atlas хранит кольца, пересекающие антимеридиан (Чукотка, Фиджи), со скачком 180 → -180.
+ * MapLibre рисует такой сегмент горизонтальной линией через весь мир, поэтому кольца разворачиваются
+ * в непрерывную долготу (например, до 190°); geojson-vt сам переносит вылезающую часть на соседнюю копию мира.
+ */
+function unwrapRingForRendering(ring: readonly number[][]): number[][] {
+	const unwrapped = unwrapContinuousRing(ring);
+	const isPolar =
+		unwrapped.length > 1 &&
+		unwrapped.some((p, i) => i > 0 && Math.abs(p[0] - unwrapped[i - 1][0]) > 180);
+	if (!isPolar) {
+		return unwrapped;
+	}
+
+	// Кольцо охватывает полюс (Антарктида): скачок 180 → -180 заменяем обходом по краю карты через полюс.
+	const poleLat = unwrapped.reduce((sum, p) => sum + p[1], 0) < 0 ? -90 : 90;
+	const result: number[][] = [unwrapped[0]];
+	for (let i = 1; i < unwrapped.length; i++) {
+		const [ax, ay] = unwrapped[i - 1];
+		const [bx, by] = unwrapped[i];
+		if (Math.abs(bx - ax) > 180) {
+			const edgeA = ax > 0 ? 180 : -180;
+			result.push([edgeA, ay], [edgeA, poleLat], [-edgeA, poleLat], [-edgeA, by]);
+		}
+		result.push([bx, by]);
+	}
+	return result;
+}
+
+function unwrapGeometryAcrossAntimeridian(geometry: Geometry): Geometry {
+	if (geometry.type === "Polygon") {
+		return { type: "Polygon", coordinates: geometry.coordinates.map(unwrapRingForRendering) };
+	}
+	if (geometry.type === "MultiPolygon") {
+		return {
+			type: "MultiPolygon",
+			coordinates: geometry.coordinates.map((poly) => poly.map(unwrapRingForRendering)),
+		};
+	}
+	return geometry;
+}
+
 function isPolygonOrMultiPolygon(
 	geom: GeometryObject<RawCountryProps>,
 ): geom is Polygon<RawCountryProps> | MultiPolygon<RawCountryProps> {
@@ -108,10 +176,11 @@ export function getCountriesGeoJSON(): FeatureCollection<Geometry, CountryFeatur
 			const name = String(rawFeature.properties?.name ?? "");
 			const codes = COUNTRY_CODES_BY_NAME[name];
 			const id = codes?.adm0A3 ?? String(rawFeature.id ?? name);
-			const geometry =
+			const geometry = unwrapGeometryAcrossAntimeridian(
 				rawFeature.id === "804" && mergedUkraineGeometry
 					? mergedUkraineGeometry
-					: rawFeature.geometry;
+					: rawFeature.geometry,
+			);
 
 			return {
 				type: "Feature",
@@ -174,7 +243,7 @@ function pointInPolygonCoords(lon: number, lat: number, rings: readonly number[]
 	return true;
 }
 
-function pointInGeometry(lon: number, lat: number, geometry: Geometry): boolean {
+function pointInGeometryAtLon(lon: number, lat: number, geometry: Geometry): boolean {
 	if (geometry.type === "Polygon") {
 		return pointInPolygonCoords(lon, lat, geometry.coordinates);
 	}
@@ -182,6 +251,18 @@ function pointInGeometry(lon: number, lat: number, geometry: Geometry): boolean 
 		return geometry.coordinates.some((poly) => pointInPolygonCoords(lon, lat, poly));
 	}
 	return false;
+}
+
+/**
+ * Кольца могут выходить за ±180° (см. unwrapGeometryAcrossAntimeridian), поэтому точка
+ * проверяется и в соседних копиях мира.
+ */
+function pointInGeometry(lon: number, lat: number, geometry: Geometry): boolean {
+	return (
+		pointInGeometryAtLon(lon, lat, geometry) ||
+		(lon < -90 && pointInGeometryAtLon(lon + 360, lat, geometry)) ||
+		(lon > 90 && pointInGeometryAtLon(lon - 360, lat, geometry))
+	);
 }
 
 /**
