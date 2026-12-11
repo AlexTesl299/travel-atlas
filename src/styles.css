@@ -1,13 +1,13 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
-.travel-atlas-world-content {
-	padding: 0 !important;
-	max-width: none !important;
-	overflow: hidden !important;
-	position: relative !important;
-	flex: 1 1 0% !important;
-	min-height: 0 !important;
-	height: calc(100% - var(--header-height, 40px)) !important;
+.workspace-leaf-content[data-type="travel-atlas-world"] > .view-content.travel-atlas-world-content {
+	padding: 0;
+	max-width: none;
+	overflow: hidden;
+	position: relative;
+	flex: 1 1 0%;
+	min-height: 0;
+	height: calc(100% - var(--header-height, 40px));
 }
 
 .travel-atlas-map {
@@ -463,8 +463,10 @@
 }
 
 .travel-atlas-map.is-picking-point,
+.travel-atlas-map.is-picking-point .maplibregl-canvas-container.maplibregl-interactive,
+.travel-atlas-map.is-picking-point .maplibregl-canvas-container.maplibregl-interactive:active,
 .travel-atlas-map.is-picking-point canvas.maplibregl-canvas {
-	cursor: crosshair !important;
+	cursor: crosshair;
 }
 
 .travel-atlas-pick-banner {
@@ -499,14 +501,14 @@
 	cursor: pointer;
 }
 
-.travel-atlas-note-content {
-	padding: 0 !important;
-	max-width: none !important;
-	overflow: hidden !important;
-	position: relative !important;
-	flex: 1 1 0% !important;
-	min-height: 0 !important;
-	height: 100% !important;
+.workspace-leaf-content[data-type="travel-atlas-note"] > .view-content.travel-atlas-note-content {
+	padding: 0;
+	max-width: none;
+	overflow: hidden;
+	position: relative;
+	flex: 1 1 0%;
+	min-height: 0;
+	height: 100%;
 }
 
 .travel-atlas-note-stub {
@@ -1147,16 +1149,20 @@ button.travel-atlas-create-folder-chip.is-active {
 
 .callout[data-callout="gallery"] > .callout-content,
 .callout[data-callout="gallery"].is-collapsed > .callout-content {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-	gap: var(--size-4-2, 8px);
+	display: block;
 	padding: 0;
 	margin: 0;
 }
 
 .callout[data-callout="gallery"] > .callout-content > p {
-	display: contents;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: var(--size-4-2, 8px);
 	margin: 0;
+}
+
+.callout[data-callout="gallery"] > .callout-content > p + p {
+	margin-top: var(--size-4-2, 8px);
 }
 
 .callout[data-callout="gallery"] > .callout-content p > br {

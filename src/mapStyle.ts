@@ -68,7 +68,7 @@ function parseColorWithCanvas(color: string): RgbaTuple | null {
 	if (typeof document === "undefined") {
 		return null;
 	}
-	const canvas = document.createElement("canvas");
+	const canvas = createEl("canvas");
 	canvas.width = 1;
 	canvas.height = 1;
 	const ctx = canvas.getContext("2d");
@@ -155,7 +155,7 @@ function resolveCssVariableColor(
 	}
 
 	const probe = targetEl.createSpan({ cls: "travel-atlas-css-probe" });
-	probe.style.color = `var(${varName})`;
+	probe.setCssProps({ color: `var(${varName})` });
 	try {
 		const computed = getComputedStyle(probe).color;
 		const parsed = parseColorToRgba(computed, [0, 0, 0, 0]);

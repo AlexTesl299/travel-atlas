@@ -372,7 +372,7 @@ export class WorldMapView extends ItemView {
 		const active = this.pickRequest !== null;
 		this.mapContainerEl?.toggleClass("is-picking-point", active);
 		if (this.map) {
-			this.map.getCanvas().style.cursor = active ? "crosshair" : "";
+			this.map.getCanvas().setCssProps({ cursor: active ? "crosshair" : "" });
 		}
 		if (this.pickBannerEl) {
 			this.pickBannerEl.toggleClass("is-visible", active);
@@ -816,7 +816,7 @@ export class WorldMapView extends ItemView {
 				});
 			} else if (typeCfg.geometry === "point" && typeCfg.color) {
 				const dot = btn.createSpan({ cls: "travel-atlas-filter-dot" });
-				dot.style.backgroundColor = typeCfg.color;
+				dot.setCssProps({ "background-color": typeCfg.color });
 			}
 			btn.createSpan({ text: typeCfg.label });
 			btn.addEventListener("click", () => {
@@ -943,13 +943,13 @@ export class WorldMapView extends ItemView {
 			if (statusEmoji) {
 				entry.dot.toggleClass("travel-atlas-filter-dot", false);
 				entry.dot.toggleClass("travel-atlas-filter-emoji", true);
-				entry.dot.style.backgroundColor = "";
+				entry.dot.setCssProps({ "background-color": "" });
 				entry.dot.setText(statusEmoji);
 			} else {
 				entry.dot.toggleClass("travel-atlas-filter-emoji", false);
 				entry.dot.toggleClass("travel-atlas-filter-dot", true);
 				entry.dot.setText("");
-				entry.dot.style.backgroundColor = getStatusColor(status, this.plugin.settings);
+				entry.dot.setCssProps({ "background-color": getStatusColor(status, this.plugin.settings) });
 			}
 		}
 	}
@@ -1050,14 +1050,14 @@ export class WorldMapView extends ItemView {
 			this.handleMapMouseMove(event);
 		});
 		map.on("mouseout", () => {
-			map.getCanvas().style.cursor = this.pickRequest ? "crosshair" : "";
+			map.getCanvas().setCssProps({ cursor: this.pickRequest ? "crosshair" : "" });
 			this.clearBorderHoverHighlight();
 			this.hideHoverCard();
 		});
 
 		const canvas = map.getCanvas();
 		const onCanvasLeave = () => {
-			canvas.style.cursor = this.pickRequest ? "crosshair" : "";
+			canvas.setCssProps({ cursor: this.pickRequest ? "crosshair" : "" });
 			this.clearBorderHoverHighlight();
 			this.hideHoverCard();
 		};
@@ -1067,7 +1067,7 @@ export class WorldMapView extends ItemView {
 		};
 
 		map.on("dragstart", () => {
-			canvas.style.cursor = this.pickRequest ? "crosshair" : "";
+			canvas.setCssProps({ cursor: this.pickRequest ? "crosshair" : "" });
 			this.clearBorderHoverHighlight();
 			this.hideHoverCard();
 		});
@@ -1408,13 +1408,13 @@ export class WorldMapView extends ItemView {
 			return;
 		}
 		if (this.pickRequest) {
-			this.map.getCanvas().style.cursor = "";
+			this.map.getCanvas().setCssProps({ cursor: "" });
 			this.clearBorderHoverHighlight();
 			this.hideHoverCard();
 			return;
 		}
 		if (event.originalEvent.buttons !== 0) {
-			this.map.getCanvas().style.cursor = "";
+			this.map.getCanvas().setCssProps({ cursor: "" });
 			this.clearBorderHoverHighlight();
 			this.hideHoverCard();
 			return;
@@ -1424,7 +1424,7 @@ export class WorldMapView extends ItemView {
 		const hoverBorders = this.resolveBorderHoverTarget(event, interactiveEntry);
 		this.applyBorderHoverHighlight(hoverBorders);
 		const entry = hoverBorders.unboundCity ? null : interactiveEntry;
-		this.map.getCanvas().style.cursor = entry ? "pointer" : "";
+		this.map.getCanvas().setCssProps({ cursor: entry ? "pointer" : "" });
 		if (!entry) {
 			this.hideHoverCard();
 			return;
@@ -2216,9 +2216,9 @@ export class WorldMapView extends ItemView {
 				text: preview.statusEmoji,
 			});
 		} else {
-			badgeEl.style.borderColor = preview.statusColor;
+			badgeEl.setCssProps({ "border-color": preview.statusColor });
 			const dotEl = badgeEl.createSpan({ cls: "travel-atlas-hover-dot" });
-			dotEl.style.backgroundColor = preview.statusColor;
+			dotEl.setCssProps({ "background-color": preview.statusColor });
 		}
 		badgeEl.createSpan({ text: preview.statusLabel });
 
@@ -2232,7 +2232,7 @@ export class WorldMapView extends ItemView {
 				});
 			} else if (preview.typeColor) {
 				const typeDotEl = typeBadgeEl.createSpan({ cls: "travel-atlas-hover-dot" });
-				typeDotEl.style.backgroundColor = preview.typeColor;
+				typeDotEl.setCssProps({ "background-color": preview.typeColor });
 			}
 			typeBadgeEl.createSpan({ text: preview.typeLabel });
 		}
@@ -2288,8 +2288,7 @@ export class WorldMapView extends ItemView {
 		}
 		top = Math.max(margin, Math.min(top, Math.max(margin, containerHeight - cardHeight - margin)));
 
-		this.hoverCardEl.style.left = `${Math.round(left)}px`;
-		this.hoverCardEl.style.top = `${Math.round(top)}px`;
+		this.hoverCardEl.setCssProps({ left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
 	}
 
 	private getCityPolygon = (osm: string | null | undefined) =>

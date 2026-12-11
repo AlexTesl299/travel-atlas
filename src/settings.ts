@@ -947,7 +947,7 @@ export class QuickCreateRegistryModal extends Modal {
 		let emojiCompRef: TextComponent | null = null;
 		let appearanceSetting!: Setting;
 		const syncTypeColorMuted = () => {
-			if (isType && appearanceSetting) {
+			if (isType && appearanceSetting !== undefined) {
 				appearanceSetting.controlEl.toggleClass(
 					"is-color-muted",
 					draftEmoji.trim().length > 0,
@@ -1062,7 +1062,7 @@ function renderTypeChipVisual(
 		hostEl.createSpan({ text: matched.emoji });
 	} else if (matched?.geometry === "point" && matched.color && isValidHexColor(matched.color)) {
 		const dotEl = hostEl.createSpan({ cls: "travel-atlas-template-type-dot" });
-		dotEl.style.backgroundColor = matched.color;
+		dotEl.setCssProps({ "background-color": matched.color });
 	}
 	const label = matched ? getTypeDisplayLabel(registry, matched.id) : typeId;
 	hostEl.createSpan({ text: suffix ? `${label} ${suffix}` : label });
