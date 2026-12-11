@@ -1214,3 +1214,19 @@ button.travel-atlas-create-folder-chip.is-active {
 	background-color: var(--background-primary-alt);
 	margin: 0;
 }
+
+/* Colors set from code through CSS variables */
+.travel-atlas-filter-dot,
+.travel-atlas-hover-dot,
+.travel-atlas-status-dot,
+.travel-atlas-template-type-dot {
+	background-color: var(--travel-atlas-dot-color);
+}
+
+.travel-atlas-status-dot.is-unbound {
+	background-color: var(--text-faint);
+}
+
+.travel-atlas-hover-badge {
+	border-color: var(--travel-atlas-badge-border, var(--background-modifier-border));
+}

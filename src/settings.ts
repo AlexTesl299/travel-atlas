@@ -1062,7 +1062,7 @@ function renderTypeChipVisual(
 		hostEl.createSpan({ text: matched.emoji });
 	} else if (matched?.geometry === "point" && matched.color && isValidHexColor(matched.color)) {
 		const dotEl = hostEl.createSpan({ cls: "travel-atlas-template-type-dot" });
-		dotEl.setCssProps({ "background-color": matched.color });
+		dotEl.setCssProps({ "--travel-atlas-dot-color": matched.color });
 	}
 	const label = matched ? getTypeDisplayLabel(registry, matched.id) : typeId;
 	hostEl.createSpan({ text: suffix ? `${label} ${suffix}` : label });

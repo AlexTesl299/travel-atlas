@@ -816,7 +816,7 @@ export class WorldMapView extends ItemView {
 				});
 			} else if (typeCfg.geometry === "point" && typeCfg.color) {
 				const dot = btn.createSpan({ cls: "travel-atlas-filter-dot" });
-				dot.setCssProps({ "background-color": typeCfg.color });
+				dot.setCssProps({ "--travel-atlas-dot-color": typeCfg.color });
 			}
 			btn.createSpan({ text: typeCfg.label });
 			btn.addEventListener("click", () => {
@@ -943,13 +943,13 @@ export class WorldMapView extends ItemView {
 			if (statusEmoji) {
 				entry.dot.toggleClass("travel-atlas-filter-dot", false);
 				entry.dot.toggleClass("travel-atlas-filter-emoji", true);
-				entry.dot.setCssProps({ "background-color": "" });
+				entry.dot.setCssProps({ "--travel-atlas-dot-color": "" });
 				entry.dot.setText(statusEmoji);
 			} else {
 				entry.dot.toggleClass("travel-atlas-filter-emoji", false);
 				entry.dot.toggleClass("travel-atlas-filter-dot", true);
 				entry.dot.setText("");
-				entry.dot.setCssProps({ "background-color": getStatusColor(status, this.plugin.settings) });
+				entry.dot.setCssProps({ "--travel-atlas-dot-color": getStatusColor(status, this.plugin.settings) });
 			}
 		}
 	}
@@ -2216,9 +2216,9 @@ export class WorldMapView extends ItemView {
 				text: preview.statusEmoji,
 			});
 		} else {
-			badgeEl.setCssProps({ "border-color": preview.statusColor });
+			badgeEl.setCssProps({ "--travel-atlas-badge-border": preview.statusColor });
 			const dotEl = badgeEl.createSpan({ cls: "travel-atlas-hover-dot" });
-			dotEl.setCssProps({ "background-color": preview.statusColor });
+			dotEl.setCssProps({ "--travel-atlas-dot-color": preview.statusColor });
 		}
 		badgeEl.createSpan({ text: preview.statusLabel });
 
@@ -2232,7 +2232,7 @@ export class WorldMapView extends ItemView {
 				});
 			} else if (preview.typeColor) {
 				const typeDotEl = typeBadgeEl.createSpan({ cls: "travel-atlas-hover-dot" });
-				typeDotEl.setCssProps({ "background-color": preview.typeColor });
+				typeDotEl.setCssProps({ "--travel-atlas-dot-color": preview.typeColor });
 			}
 			typeBadgeEl.createSpan({ text: preview.typeLabel });
 		}

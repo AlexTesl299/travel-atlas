@@ -393,7 +393,7 @@ export default class TravelAtlasPlugin extends Plugin {
 			this.statusBarDotEl.toggleClass("travel-atlas-status-dot", true);
 			this.statusBarDotEl.setText("");
 			this.statusBarDotEl.toggleClass("is-unbound", true);
-			this.statusBarDotEl.setCssProps({ "background-color": "" });
+			this.statusBarDotEl.setCssProps({ "--travel-atlas-dot-color": "" });
 			this.statusBarTextEl.setText(tr().statusBar.unbound);
 			return;
 		}
@@ -403,14 +403,14 @@ export default class TravelAtlasPlugin extends Plugin {
 			this.statusBarDotEl.toggleClass("travel-atlas-status-dot", false);
 			this.statusBarDotEl.toggleClass("travel-atlas-status-emoji", true);
 			this.statusBarDotEl.toggleClass("is-unbound", false);
-			this.statusBarDotEl.setCssProps({ "background-color": "" });
+			this.statusBarDotEl.setCssProps({ "--travel-atlas-dot-color": "" });
 			this.statusBarDotEl.setText(statusEmoji);
 		} else {
 			this.statusBarDotEl.toggleClass("travel-atlas-status-emoji", false);
 			this.statusBarDotEl.toggleClass("travel-atlas-status-dot", true);
 			this.statusBarDotEl.toggleClass("is-unbound", false);
 			this.statusBarDotEl.setText("");
-			this.statusBarDotEl.setCssProps({ "background-color": getStatusColor(
+			this.statusBarDotEl.setCssProps({ "--travel-atlas-dot-color": getStatusColor(
 				entry.effectiveStatus,
 				this.settings,
 			) });

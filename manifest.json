@@ -1,7 +1,7 @@
 {
 	"id": "travel-atlas",
 	"name": "Travel Atlas",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"minAppVersion": "1.7.2",
 	"description": "Turn your travel notes into an interactive world map of visited, planned and described countries, cities and places.",
 	"author": "AlexTesl",
