@@ -10,10 +10,11 @@ import {
 import { extractAnyHttpUrl, openExternalUrl } from "./coordParser";
 import { findCountryIdByCoordinates, normalizeLongitude } from "./countries";
 import { getLocalizedCountryName, resolveCountryId } from "./countryCodes";
-import { YAML_FIELDS } from "./fields";
+import { resolveFrontmatterKey, YAML_FIELDS } from "./fields";
 import { getCompareLocale, tr } from "./i18n";
 import { type Geocoder, normalizeOsmRef } from "./geocoder";
 import type TravelAtlasPlugin from "./main";
+import { createMetadataMenuClassFile } from "./metadataMenuSync";
 import {
 	normalizeFrontmatterCoordinates,
 	type RawNoteStatus,
@@ -37,8 +38,9 @@ import {
 } from "./registry";
 import {
 	DEFAULT_SETTINGS,
-	DEFAULT_TEMPLATE_FILENAME,
 	findVaultFileByPathCaseInsensitive,
+	getDefaultTemplateFilename,
+	getDefaultTemplateFilenameCandidates,
 	normalizeTemplateFolder,
 	normalizeTemplatePath,
 	type NoteTemplateEntry,
@@ -98,7 +100,7 @@ export async function setNoteStatus(
 
 	await plugin.app.fileManager.processFrontMatter(file, (frontmatter) => {
 		const record = frontmatter as Record<string, unknown>;
-		writeFrontmatterFieldPreservingFormat(record, YAML_FIELDS.status, yamlValue);
+		writeFrontmatterFieldPreservingFormat(record, resolveFrontmatterKey(record, "status"), yamlValue);
 		normalizeFrontmatterCoordinates(record);
 	});
 	plugin.noteIndex.updateEntryStatus(file.path, yamlValue ? statusId : null);
@@ -119,12 +121,12 @@ export async function setNoteType(
 
 	await plugin.app.fileManager.processFrontMatter(file, (frontmatter) => {
 		const record = frontmatter as Record<string, unknown>;
-		writeFrontmatterFieldPreservingFormat(record, YAML_FIELDS.type, yamlValue);
+		writeFrontmatterFieldPreservingFormat(record, resolveFrontmatterKey(record, "type"), yamlValue);
 		if (
 			matched?.id === BUILTIN_TYPE_IDS.POINT &&
-			YAML_FIELDS.legacyClass in record
+			resolveFrontmatterKey(record, "legacyClass") in record
 		) {
-			delete record[YAML_FIELDS.legacyClass];
+			delete record[resolveFrontmatterKey(record, "legacyClass")];
 		}
 		normalizeFrontmatterCoordinates(record);
 	});
@@ -293,21 +295,22 @@ export async function bindMapTargetToNote(
 	}
 
 	const typeEntry = getTypeEntryByGeometry(settings ?? DEFAULT_SETTINGS, target.kind);
+	await applyTemplateToEmptyNote({ app, settings }, file, typeEntry.id);
 
 	await app.fileManager.processFrontMatter(file, (frontmatter) => {
 		const record = frontmatter as Record<string, unknown>;
-		writeFrontmatterFieldPreservingFormat(record, YAML_FIELDS.type, typeEntry.label);
+		writeFrontmatterFieldPreservingFormat(record, resolveFrontmatterKey(record, "type"), typeEntry.label);
 
 		if (target.kind === "country") {
-			record[YAML_FIELDS.countryIso] = target.countryId;
+			record[resolveFrontmatterKey(record, "countryIso")] = target.countryId;
 			normalizeFrontmatterCoordinates(record);
 		} else {
 			writeCoordinatesToFrontmatter(record, target.lat, target.lon);
 			if (target.countryId) {
-				record[YAML_FIELDS.countryIso] = target.countryId;
+				record[resolveFrontmatterKey(record, "countryIso")] = target.countryId;
 			}
 			if (resolvedOsm) {
-				record[YAML_FIELDS.osm] = resolvedOsm;
+				record[resolveFrontmatterKey(record, "osm")] = resolvedOsm;
 			}
 		}
 	});
@@ -451,30 +454,37 @@ async function ensureFolderExists(app: App, folderPath: string): Promise<void> {
 	}
 }
 
-export { DEFAULT_TEMPLATE_FILENAME };
+type TemplateSettings = Pick<Settings, "templateFolder"> &
+	Partial<Pick<Settings, "language" | "registry">>;
 
 /**
- * Формирует встроенное содержимое шаблона по умолчанию с актуальными именами YAML-полей из `src/fields.ts`.
+ * Формирует встроенное содержимое шаблона по умолчанию на языке плагина:
+ * ключи YAML из `src/fields.ts`, тип «место/place» из реестра и разделы для фото и истории.
  */
-export function buildDefaultTemplateContent(): string {
+export function buildDefaultTemplateContent(
+	settings?: Partial<Pick<Settings, "registry">> | null,
+): string {
+	const registrySource = settings?.registry ? { registry: settings.registry } : DEFAULT_SETTINGS;
+	const pointLabel = getTypeEntryByGeometry(registrySource, "point").label;
+	const headings = tr().noteTemplate;
 	return [
 		"---",
-		`${YAML_FIELDS.type}: место`,
+		`${YAML_FIELDS.type}: ${pointLabel}`,
 		`${YAML_FIELDS.coordinates}:`,
 		`${YAML_FIELDS.countryIso}:`,
 		`${YAML_FIELDS.status}:`,
 		`${YAML_FIELDS.summary}:`,
+		`${YAML_FIELDS.googleMaps}:`,
 		"---",
-		"## Фотки:",
+		`## ${headings.photosHeading}`,
+		"",
 		"> [!gallery]",
 		"> ![[ ]] ![[ ]] ![[ ]] ![[ ]]",
 		"",
-		"## История",
+		`## ${headings.storyHeading}`,
 		"",
 	].join("\n");
 }
-
-export const DEFAULT_TEMPLATE_CONTENT = buildDefaultTemplateContent();
 
 export interface EnsureDefaultTemplateResult {
 	created: boolean;
@@ -482,62 +492,135 @@ export interface EnsureDefaultTemplateResult {
 	file: TFile;
 }
 
-/**
- * Возвращает нормализованный путь к файлу шаблона по умолчанию (`<папка шаблонов>/Путешествие - шаблон.md`).
- */
-export function getDefaultTemplatePath(
-	settingsOrFolder?: Pick<Settings, "templateFolder"> | string,
-): string {
-	const rawFolder =
-		typeof settingsOrFolder === "string"
-			? settingsOrFolder
-			: settingsOrFolder?.templateFolder;
-	const folderPath = normalizeTemplateFolder(rawFolder);
-	return normalizePath(`${folderPath}/${DEFAULT_TEMPLATE_FILENAME}`);
+function resolveTemplateFolderAndLanguage(
+	settingsOrFolder?: TemplateSettings | string,
+): { folderPath: string; language: Settings["language"] | undefined } {
+	if (typeof settingsOrFolder === "string") {
+		return { folderPath: normalizeTemplateFolder(settingsOrFolder), language: undefined };
+	}
+	return {
+		folderPath: normalizeTemplateFolder(settingsOrFolder?.templateFolder),
+		language: settingsOrFolder?.language,
+	};
 }
 
 /**
- * Создаёт файл шаблона `<папка шаблонов>/Путешествие - шаблон.md`, если его ещё нет.
- * Существующий файл никогда не перезаписывается.
+ * Возвращает путь к файлу шаблона по умолчанию для языка плагина
+ * (`<папка шаблонов>/Travel template.md` или `Путешествие - шаблон.md`).
+ */
+export function getDefaultTemplatePath(settingsOrFolder?: TemplateSettings | string): string {
+	const { folderPath, language } = resolveTemplateFolderAndLanguage(settingsOrFolder);
+	return normalizePath(`${folderPath}/${getDefaultTemplateFilename(language)}`);
+}
+
+/**
+ * Ищет существующий файл шаблона по умолчанию под именем любого языка (сначала текущего).
+ */
+export function findDefaultTemplateFile(
+	app: App,
+	settingsOrFolder?: TemplateSettings | string,
+): TFile | null {
+	const { folderPath, language } = resolveTemplateFolderAndLanguage(settingsOrFolder);
+	for (const filename of getDefaultTemplateFilenameCandidates(language)) {
+		const file = findVaultFileByPathCaseInsensitive(
+			app,
+			normalizePath(`${folderPath}/${filename}`),
+		);
+		if (file) {
+			return file;
+		}
+	}
+	return null;
+}
+
+/**
+ * Создаёт файл шаблона по умолчанию на языке плагина, если шаблона по умолчанию ещё нет
+ * (ни под русским, ни под английским именем). Существующий файл никогда не перезаписывается.
  */
 export async function ensureDefaultTemplate(
 	app: App,
-	settingsOrFolder?: Pick<Settings, "templateFolder"> | string,
+	settingsOrFolder?: TemplateSettings | string,
 ): Promise<EnsureDefaultTemplateResult> {
-	const rawFolder =
-		typeof settingsOrFolder === "string"
-			? settingsOrFolder
-			: settingsOrFolder?.templateFolder;
-	const folderPath = normalizeTemplateFolder(rawFolder);
-	const templatePath = getDefaultTemplatePath(folderPath);
+	const { folderPath } = resolveTemplateFolderAndLanguage(settingsOrFolder);
+	const templatePath = getDefaultTemplatePath(settingsOrFolder);
 
-	const existing = app.vault.getAbstractFileByPath(templatePath);
-	if (existing instanceof TFile) {
-		return { created: false, path: templatePath, file: existing };
-	}
+	const existing = findDefaultTemplateFile(app, settingsOrFolder);
 	if (existing) {
-		throw new Error(tr().errors.templatePathOccupied(templatePath));
+		return { created: false, path: existing.path, file: existing };
 	}
-
-	const existingCaseInsensitive = findVaultFileByPathCaseInsensitive(app, templatePath);
-	if (existingCaseInsensitive) {
-		return {
-			created: false,
-			path: existingCaseInsensitive.path,
-			file: existingCaseInsensitive,
-		};
+	if (app.vault.getAbstractFileByPath(templatePath)) {
+		throw new Error(tr().errors.templatePathOccupied(templatePath));
 	}
 
 	await ensureFolderExists(app, folderPath);
 	const createdFile = await app.vault.create(
 		templatePath,
-		buildDefaultTemplateContent(),
+		buildDefaultTemplateContent(typeof settingsOrFolder === "string" ? null : settingsOrFolder),
 	);
 	return {
 		created: true,
 		path: templatePath,
 		file: createdFile,
 	};
+}
+
+/**
+ * Первая настройка при создании или привязке заметки: создаёт шаблон по умолчанию, если его нет,
+ * а вместе с ним — класс Metadata Menu с выпадающими списками (если Metadata Menu включён).
+ * Ошибки не прерывают создание заметки.
+ */
+export async function ensureTravelNoteSetup(
+	plugin: Pick<TravelAtlasPlugin, "app"> &
+		Partial<Pick<TravelAtlasPlugin, "settings" | "saveSettings">>,
+): Promise<void> {
+	const settings = plugin.settings;
+	if (!settings) {
+		return;
+	}
+	try {
+		const result = await ensureDefaultTemplate(plugin.app, settings);
+		if (!result.created) {
+			return;
+		}
+		new Notice(tr().notices.templateCreated(result.path));
+		const classResult = await createMetadataMenuClassFile({
+			app: plugin.app,
+			settings,
+			saveSettings:
+				typeof plugin.saveSettings === "function"
+					? () => plugin.saveSettings?.() ?? Promise.resolve()
+					: undefined,
+		});
+		if (classResult?.created) {
+			new Notice(tr().notices.metadataMenuClassCreated(classResult.path));
+		}
+	} catch (error) {
+		console.warn("Travel Atlas: failed to prepare the default template", error);
+	}
+}
+
+/**
+ * Если заметка пустая, заполняет её шаблоном для указанного типа перед привязкой к карте,
+ * чтобы у вручную созданных заметок тоже были все поля (статус, описание, фото).
+ */
+export async function applyTemplateToEmptyNote(
+	plugin: Pick<TravelAtlasPlugin, "app"> &
+		Partial<Pick<TravelAtlasPlugin, "settings" | "saveSettings">>,
+	file: TFile,
+	typeIdOrLabel: string | null | undefined,
+): Promise<boolean> {
+	const current = await plugin.app.vault.read(file);
+	if (current.trim().length > 0) {
+		return false;
+	}
+	await ensureTravelNoteSetup(plugin);
+	const template = await resolveNoteTemplate(
+		plugin.app,
+		plugin.settings ?? DEFAULT_SETTINGS,
+		typeIdOrLabel,
+	);
+	await plugin.app.vault.modify(file, applyTemplatePlaceholders(template.content, file.basename));
+	return true;
 }
 
 export interface ResolvedNoteTemplate {
@@ -621,10 +704,7 @@ export async function resolveNoteTemplate(
 		}
 	}
 
-	const defaultPath = normalizeTemplatePath(getDefaultTemplatePath(settings));
-	const defaultFile = defaultPath
-		? findVaultFileByPathCaseInsensitive(app, defaultPath)
-		: null;
+	const defaultFile = findDefaultTemplateFile(app, settings);
 	if (defaultFile) {
 		return {
 			source: "default-file",
@@ -640,7 +720,7 @@ export async function resolveNoteTemplate(
 		path: null,
 		entry: null,
 		file: null,
-		content: buildDefaultTemplateContent(),
+		content: buildDefaultTemplateContent(settings),
 	};
 }
 
@@ -768,15 +848,12 @@ export async function resolveSelectedTemplateContent(
 			path: null,
 			entry: null,
 			file: null,
-			content: buildDefaultTemplateContent(),
+			content: buildDefaultTemplateContent(settings),
 		};
 	}
 
 	if (templateChoice === "__default_file__") {
-		const defaultPath = normalizeTemplatePath(getDefaultTemplatePath(settings));
-		const defaultFile = defaultPath
-			? findVaultFileByPathCaseInsensitive(app, defaultPath)
-			: null;
+		const defaultFile = findDefaultTemplateFile(app, settings);
 		if (defaultFile) {
 			return {
 				source: "default-file",
@@ -791,7 +868,7 @@ export async function resolveSelectedTemplateContent(
 			path: null,
 			entry: null,
 			file: null,
-			content: buildDefaultTemplateContent(),
+			content: buildDefaultTemplateContent(settings),
 		};
 	}
 
@@ -823,7 +900,7 @@ export async function resolveSelectedTemplateContent(
  */
 export async function createNoteWithTemplate(
 	plugin: Pick<TravelAtlasPlugin, "app" | "noteIndex"> &
-		Partial<Pick<TravelAtlasPlugin, "settings" | "geocoder">>,
+		Partial<Pick<TravelAtlasPlugin, "settings" | "geocoder" | "saveSettings">>,
 	options: CreateMapNoteOptions,
 ): Promise<TFile | null> {
 	const settings = plugin.settings ?? DEFAULT_SETTINGS;
@@ -906,6 +983,7 @@ export async function createNoteWithTemplate(
 		}
 	}
 
+	await ensureTravelNoteSetup(plugin);
 	const resolvedTemplate = await resolveSelectedTemplateContent(
 		plugin.app,
 		settings,
@@ -926,9 +1004,9 @@ export async function createNoteWithTemplate(
 
 	await plugin.app.fileManager.processFrontMatter(file, (frontmatter) => {
 		const record = frontmatter as Record<string, unknown>;
-		writeFrontmatterFieldPreservingFormat(record, YAML_FIELDS.type, typeYaml);
+		writeFrontmatterFieldPreservingFormat(record, resolveFrontmatterKey(record, "type"), typeYaml);
 		if (resolvedCountryId) {
-			record[YAML_FIELDS.countryIso] = resolvedCountryId;
+			record[resolveFrontmatterKey(record, "countryIso")] = resolvedCountryId;
 		}
 		if (geometry !== "country" && hasCoords && normLon !== null) {
 			writeCoordinatesToFrontmatter(
@@ -938,7 +1016,7 @@ export async function createNoteWithTemplate(
 			);
 		}
 		if (geometry === "city" && resolvedOsm) {
-			record[YAML_FIELDS.osm] = resolvedOsm;
+			record[resolveFrontmatterKey(record, "osm")] = resolvedOsm;
 		}
 	});
 
@@ -1010,12 +1088,16 @@ export async function createNoteFromMapTarget(
 	} else {
 		const settings = plugin.settings ?? DEFAULT_SETTINGS;
 		const defaultType = getTypeEntryByGeometry(settings, target.kind);
+		await ensureTravelNoteSetup(plugin);
 		const resolvedTemplate = await resolveNoteTemplate(
 			plugin.app,
 			settings,
 			defaultType.id,
 		);
-		file = await plugin.app.vault.create(notePath, resolvedTemplate.content);
+		file = await plugin.app.vault.create(
+			notePath,
+			applyTemplatePlaceholders(resolvedTemplate.content, notePath.split("/").pop()?.replace(/\.md$/i, "") ?? ""),
+		);
 	}
 
 	await bindMapTargetToNote(plugin.app, file, bindTarget, plugin.geocoder, plugin.settings);

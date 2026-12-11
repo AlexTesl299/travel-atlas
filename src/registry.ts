@@ -223,10 +223,16 @@ function cleanString(value: unknown): string {
 	return typeof value === "string" ? value.trim() : "";
 }
 
-export function createDefaultRegistry(): TravelRegistry {
+/**
+ * Создаёт реестр по умолчанию. Для русского языка подписи встроенных типов и статусов
+ * совпадают с их русскими id (`страна`, `посетил`…), для английского — английские (`country`, `visited`…).
+ */
+export function createDefaultRegistry(language: "en" | "ru" = "en"): TravelRegistry {
+	const localize = <T extends { id: string; label: string }>(item: T): T =>
+		language === "ru" ? { ...item, label: item.id } : { ...item };
 	return {
-		types: DEFAULT_TYPES.map((item) => ({ ...item })),
-		statuses: DEFAULT_STATUSES.map((item) => ({ ...item })),
+		types: DEFAULT_TYPES.map(localize),
+		statuses: DEFAULT_STATUSES.map(localize),
 	};
 }
 

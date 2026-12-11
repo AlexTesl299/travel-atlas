@@ -8,7 +8,7 @@ import {
 } from "./coordParser";
 import { findCountryIdByCoordinates, normalizeLongitude } from "./countries";
 import { resolveCountryId } from "./countryCodes";
-import { YAML_FIELDS } from "./fields";
+import { readFrontmatterField, resolveFrontmatterKey, YAML_FIELDS } from "./fields";
 import { tr } from "./i18n";
 import {
 	cleanQuerySegment,
@@ -17,7 +17,7 @@ import {
 	type RequestUrlFn,
 } from "./geocoder";
 import type TravelAtlasPlugin from "./main";
-import { writeFrontmatterFieldPreservingFormat } from "./noteActions";
+import { applyTemplateToEmptyNote, writeFrontmatterFieldPreservingFormat } from "./noteActions";
 import {
 	extractFirstElementString,
 	normalizeFrontmatterCoordinates,
@@ -178,7 +178,7 @@ export function applyCoordinateBinding(
 	const normLon = normalizeLongitude(target.lon);
 	writeCoordinatesToFrontmatter(frontmatter, target.lat, normLon);
 
-	const countryKey = YAML_FIELDS.countryIso;
+	const countryKey = resolveFrontmatterKey(frontmatter, "countryIso");
 	const rawCountryField = frontmatter[countryKey];
 	const hasExistingCountryIso =
 		typeof rawCountryField === "string"
@@ -203,22 +203,22 @@ export function applyCoordinateBinding(
 		const matchedType = findTypeInRegistry(registrySource, resolvedType);
 		writeFrontmatterFieldPreservingFormat(
 			frontmatter,
-			YAML_FIELDS.type,
+			resolveFrontmatterKey(frontmatter, "type"),
 			getTypeYamlValue(registrySource, resolvedType),
 		);
 		if (
 			target.overwriteType &&
 			matchedType?.id === BUILTIN_TYPE_IDS.POINT &&
-			YAML_FIELDS.legacyClass in frontmatter
+			resolveFrontmatterKey(frontmatter, "legacyClass") in frontmatter
 		) {
-			delete frontmatter[YAML_FIELDS.legacyClass];
+			delete frontmatter[resolveFrontmatterKey(frontmatter, "legacyClass")];
 		}
 	}
 
 	if (target.statusUpdate) {
 		const nextStatus = target.statusUpdate.nextStatus;
 		const yamlStatus = nextStatus ? getStatusYamlValue(nextStatus, registrySource) : null;
-		writeFrontmatterFieldPreservingFormat(frontmatter, YAML_FIELDS.status, yamlStatus);
+		writeFrontmatterFieldPreservingFormat(frontmatter, resolveFrontmatterKey(frontmatter, "status"), yamlStatus);
 	}
 
 	const normOsm = normalizeOsmRef(target.osm);
@@ -227,7 +227,7 @@ export function applyCoordinateBinding(
 		resolvedGeometry === "city" &&
 		(normOsm.startsWith("relation/") || normOsm.startsWith("way/"))
 	) {
-		frontmatter[YAML_FIELDS.osm] = normOsm;
+		frontmatter[resolveFrontmatterKey(frontmatter, "osm")] = normOsm;
 	}
 
 	if (target.googleMapsUrl !== undefined) {
@@ -320,6 +320,7 @@ export async function saveCoordinatesWithCityPolygon(
 		}
 	}
 
+	await applyTemplateToEmptyNote(plugin, file, effectiveType);
 	await saveCoordinatesToNote(
 		plugin.app,
 		file,
@@ -372,7 +373,7 @@ export class BindToMapModal extends Modal {
 		const ctx = resolveNoteTypeContext(file.path, cache?.frontmatter, plugin.settings);
 		this.selectedType = ctx.existingType ?? ctx.defaultType;
 		const rawStatusInput = extractFirstElementString(
-			cache?.frontmatter?.[YAML_FIELDS.status],
+			readFrontmatterField(cache?.frontmatter, "status"),
 		);
 		const matchedStatus = rawStatusInput
 			? resolveStatusFromYaml(plugin.settings, rawStatusInput)
@@ -548,7 +549,7 @@ export class BindToMapModal extends Modal {
 			);
 
 		const rawStatusInput = extractFirstElementString(
-			cache?.frontmatter?.[YAML_FIELDS.status],
+			readFrontmatterField(cache?.frontmatter, "status"),
 		);
 		const matchedStatus = rawStatusInput
 			? resolveStatusFromYaml(this.plugin.settings, rawStatusInput)
@@ -668,7 +669,7 @@ export class BindToMapModal extends Modal {
 
 		const cache = this.plugin.app.metadataCache.getFileCache(this.file);
 		const hasExistingCoords = Boolean(
-			parseCoordinates(cache?.frontmatter?.[YAML_FIELDS.coordinates]),
+			parseCoordinates(readFrontmatterField(cache?.frontmatter, "coordinates")),
 		);
 
 		if (!hasExistingCoords) {

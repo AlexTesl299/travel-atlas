@@ -1,6 +1,7 @@
 import { Events, Menu, Notice, Plugin, TFile } from "obsidian";
 import { BindToMapModal, saveCoordinatesWithCityPolygon } from "./bindModal";
 import { normalizeLongitude } from "./countries";
+import { CityPolygonSync } from "./cityPolygonSync";
 import { Geocoder } from "./geocoder";
 import { disposeMapLibreWorker, initMapLibreWorker } from "./mapWorker";
 import {
@@ -40,11 +41,12 @@ import {
 } from "./settings";
 import { VIEW_TYPE_WORLD_MAP, WorldMapView } from "./worldMapView";
 import { VIEW_TYPE_NOTE_MAP, NoteMapView } from "./noteMapView";
-import { YAML_FIELDS } from "./fields";
-import { tr } from "./i18n";
+import { readFrontmatterField } from "./fields";
+import { applyPluginLanguage, tr } from "./i18n";
 import {
 	type MetadataMenuClassInspection,
 	type MetadataMenuFieldKind,
+	createMetadataMenuClassFile,
 	inspectMetadataMenuClassStatus,
 	syncValueToMetadataMenuClass,
 } from "./metadataMenuSync";
@@ -74,6 +76,7 @@ export default class TravelAtlasPlugin extends Plugin {
 		this.noteIndex = new NoteIndex(this, () => this.settings);
 		this.noteIndex.start();
 		this.geocoder = new Geocoder(this);
+		new CityPolygonSync(this).start();
 
 		initMapLibreWorker();
 
@@ -208,6 +211,7 @@ export default class TravelAtlasPlugin extends Plugin {
 		const loaded = (await this.loadData()) as RawSettingsInput | null;
 		const shouldSaveMigration = needsRegistryMigration(loaded);
 		this.settings = mergeSettings(loaded);
+		applyPluginLanguage(this.settings.language);
 		if (shouldSaveMigration && typeof this.saveData === "function") {
 			await this.saveData(this.settings);
 		}
@@ -239,6 +243,10 @@ export default class TravelAtlasPlugin extends Plugin {
 		label: string,
 	): Promise<void> {
 		await syncValueToMetadataMenuClass(this, kind, label);
+	}
+
+	async createMetadataMenuClass(): Promise<{ created: boolean; path: string } | null> {
+		return createMetadataMenuClassFile(this);
 	}
 
 	async inspectMetadataMenuClass(): Promise<MetadataMenuClassInspection> {
@@ -434,7 +442,7 @@ export default class TravelAtlasPlugin extends Plugin {
 		}
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		const category = parseTravelNoteCategory(fm, this.settings);
-		const rawStatusStr = extractFirstElementString(fm?.[YAML_FIELDS.status]);
+		const rawStatusStr = extractFirstElementString(readFrontmatterField(fm, "status"));
 		const matchedStatus = rawStatusStr
 			? resolveStatusFromYaml(this.settings, rawStatusStr)
 			: null;

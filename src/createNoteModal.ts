@@ -14,6 +14,7 @@ import { tr } from "./i18n";
 import type TravelAtlasPlugin from "./main";
 import {
 	createNoteWithTemplate,
+	findDefaultTemplateFile,
 	getDefaultTemplatePath,
 	getMatchingTemplatesForType,
 	getMissingFolderPaths,
@@ -288,8 +289,9 @@ export class CreateNoteFromMapModal extends Modal {
 			}
 
 			selectedTemplateChoice = "__auto__";
-			const defaultC1Path = getDefaultTemplatePath(settings);
-			const hasC1 = Boolean(findVaultFileByPathCaseInsensitive(this.plugin.app, defaultC1Path));
+			const existingC1 = findDefaultTemplateFile(this.plugin.app, settings);
+			const defaultC1Path = existingC1?.path ?? getDefaultTemplatePath(settings);
+			const hasC1 = Boolean(existingC1);
 			if (templateInfoEl) {
 				templateInfoEl.setText(
 					hasC1

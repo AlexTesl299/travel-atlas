@@ -40,13 +40,61 @@ import type {
 	MetadataMenuFieldKind,
 } from "./metadataMenuSync";
 import { YAML_FIELDS } from "./fields";
-import { getCompareLocale, getLocalizedGeometryOptions, tr } from "./i18n";
+import {
+	applyPluginLanguage,
+	getCompareLocale,
+	getLocalizedGeometryOptions,
+	tr,
+	type UiLocale,
+} from "./i18n";
 
 export const OPENFREEMAP_PLANET_SOURCE_URL = "https://tiles.openfreemap.org/planet";
 export const DEFAULT_GEOCODER_URL = "https://nominatim.openstreetmap.org";
-export const DEFAULT_TRAVEL_ROOT_FOLDER = "Путешествия";
+export type PluginLanguage = UiLocale;
+export const DEFAULT_LANGUAGE: PluginLanguage = "en";
+
+/**
+ * Значения по умолчанию, зависящие от языка плагина (папки, имя шаблона, класс Metadata Menu).
+ */
+export const LANGUAGE_DEFAULTS: Record<
+	PluginLanguage,
+	{ travelRootFolder: string; templateFilename: string; metadataMenuClassName: string }
+> = {
+	en: {
+		travelRootFolder: "Travel",
+		templateFilename: "Travel template.md",
+		metadataMenuClassName: "Travel",
+	},
+	ru: {
+		travelRootFolder: "Путешествия",
+		templateFilename: "Путешествие - шаблон.md",
+		metadataMenuClassName: "Путешествие",
+	},
+};
+
+export function isPluginLanguage(value: unknown): value is PluginLanguage {
+	return value === "en" || value === "ru";
+}
+
+export const DEFAULT_TRAVEL_ROOT_FOLDER = LANGUAGE_DEFAULTS.en.travelRootFolder;
 export const DEFAULT_TEMPLATE_FOLDER = "_templates";
-export const DEFAULT_TEMPLATE_FILENAME = "Путешествие - шаблон.md";
+export const DEFAULT_TEMPLATE_FILENAME = LANGUAGE_DEFAULTS.en.templateFilename;
+
+/**
+ * Имя файла шаблона по умолчанию для языка плагина.
+ */
+export function getDefaultTemplateFilename(language?: PluginLanguage): string {
+	return LANGUAGE_DEFAULTS[language ?? DEFAULT_LANGUAGE].templateFilename;
+}
+
+/**
+ * Все известные имена файла шаблона по умолчанию: сначала для текущего языка.
+ */
+export function getDefaultTemplateFilenameCandidates(language?: PluginLanguage): string[] {
+	const primary = getDefaultTemplateFilename(language);
+	const all = Object.values(LANGUAGE_DEFAULTS).map((item) => item.templateFilename);
+	return [primary, ...all.filter((name) => name !== primary)];
+}
 export const DEFAULT_PHOTO_FOLDER = "_resources";
 export const MARKER_SIZE_ALL_FILTER = "all";
 export const MIN_MARKER_SIZE_OFFSET = -5;
@@ -251,8 +299,11 @@ export function normalizeVaultFolder(raw: unknown, fallback: string): string {
 /**
  * Нормализует путь корневой папки путешествий и подставляет `Путешествия` по умолчанию.
  */
-export function normalizeTravelRootFolder(raw: unknown): string {
-	return normalizeVaultFolder(raw, DEFAULT_TRAVEL_ROOT_FOLDER);
+export function normalizeTravelRootFolder(
+	raw: unknown,
+	fallback: string = DEFAULT_TRAVEL_ROOT_FOLDER,
+): string {
+	return normalizeVaultFolder(raw, fallback);
 }
 
 /**
@@ -272,18 +323,21 @@ export function normalizePhotoFolder(raw: unknown): string {
 /**
  * Нормализует путь к файлу шаблона внутри хранилища.
  */
-export const DEFAULT_METADATA_MENU_CLASS_NAME = "Путешествие";
+export const DEFAULT_METADATA_MENU_CLASS_NAME = LANGUAGE_DEFAULTS.en.metadataMenuClassName;
 
 /**
  * Нормализует имя класса файла Metadata Menu (удаляет крайние слэши и суффикс `.md`).
  */
-export function normalizeMetadataMenuClassName(raw: unknown): string {
+export function normalizeMetadataMenuClassName(
+	raw: unknown,
+	fallback: string = DEFAULT_METADATA_MENU_CLASS_NAME,
+): string {
 	if (typeof raw !== "string") {
-		return DEFAULT_METADATA_MENU_CLASS_NAME;
+		return fallback;
 	}
 	const trimmed = raw.trim().replace(/^[\\/]+|[\\/]+$/g, "");
 	const withoutExt = trimmed.replace(/\.md$/i, "").trim();
-	return withoutExt || DEFAULT_METADATA_MENU_CLASS_NAME;
+	return withoutExt || fallback;
 }
 
 export function normalizeTemplatePath(raw: unknown): string {
@@ -470,6 +524,7 @@ export function upsertNoteTemplateEntry(
 }
 
 export interface Settings {
+	language: PluginLanguage;
 	registry: TravelRegistry;
 	describedThreshold: number;
 	maskOpacity: number;
@@ -490,6 +545,7 @@ export interface Settings {
 export type RawSettingsInput = Partial<Settings> & LegacyRegistrySource;
 
 export const DEFAULT_SETTINGS: Settings = {
+	language: DEFAULT_LANGUAGE,
 	registry: createDefaultRegistry(),
 	describedThreshold: 300,
 	maskOpacity: 0.95,
@@ -514,6 +570,7 @@ export interface SettingsPluginHost extends Plugin {
 	ensureDefaultTemplate?(): Promise<{ created: boolean; path: string }>;
 	syncMetadataMenuOption?(kind: MetadataMenuFieldKind, label: string): Promise<void>;
 	inspectMetadataMenuClass?(): Promise<MetadataMenuClassInspection>;
+	createMetadataMenuClass?(): Promise<{ created: boolean; path: string } | null>;
 	noteIndex?: { rebuild(): Promise<void> };
 }
 
@@ -569,10 +626,29 @@ export function needsRegistryMigration(
 }
 
 /**
+ * Язык плагина: сохранённое значение; для установок, сохранивших настройки до появления
+ * переключателя (тогда всё было на русском), — русский; для новых установок — английский.
+ */
+function resolveSettingsLanguage(raw: RawSettingsInput | null | undefined): PluginLanguage {
+	if (isPluginLanguage(raw?.language)) {
+		return raw.language;
+	}
+	const isPreLanguageInstall =
+		raw !== null && typeof raw === "object" && Object.keys(raw).length > 0;
+	return isPreLanguageInstall ? "ru" : DEFAULT_LANGUAGE;
+}
+
+/**
  * Безопасно объединяет сохранённые настройки с дефолтными и мигрирует старые поля в единый реестр.
  */
 export function mergeSettings(raw: RawSettingsInput | null | undefined): Settings {
-	const registry = normalizeRegistry(raw?.registry, raw);
+	const language = resolveSettingsLanguage(raw);
+	const languageDefaults = LANGUAGE_DEFAULTS[language];
+	const hasStoredRegistry =
+		Boolean(raw?.registry) || needsRegistryMigration(raw);
+	const registry = hasStoredRegistry
+		? normalizeRegistry(raw?.registry, raw)
+		: createDefaultRegistry(language);
 
 	const rawThreshold = raw?.describedThreshold;
 	const describedThreshold =
@@ -592,6 +668,7 @@ export function mergeSettings(raw: RawSettingsInput | null | undefined): Setting
 			: DEFAULT_SETTINGS.tileUrl;
 
 	return {
+		language,
 		registry: cloneRegistry(registry),
 		describedThreshold,
 		maskOpacity,
@@ -600,12 +677,18 @@ export function mergeSettings(raw: RawSettingsInput | null | undefined): Setting
 		geocoderUrl: normalizeGeocoderUrl(raw?.geocoderUrl),
 		showPlaceLabels: raw?.showPlaceLabels !== false,
 		highlightColoredLabels: raw?.highlightColoredLabels !== false,
-		travelRootFolder: normalizeTravelRootFolder(raw?.travelRootFolder),
+		travelRootFolder: normalizeTravelRootFolder(
+			raw?.travelRootFolder,
+			languageDefaults.travelRootFolder,
+		),
 		templateFolder: normalizeTemplateFolder(raw?.templateFolder),
 		photoFolder: normalizePhotoFolder(raw?.photoFolder),
 		noteTemplates: normalizeNoteTemplates(raw?.noteTemplates, registry),
 		metadataMenuSyncEnabled: raw?.metadataMenuSyncEnabled === true,
-		metadataMenuClassName: normalizeMetadataMenuClassName(raw?.metadataMenuClassName),
+		metadataMenuClassName: normalizeMetadataMenuClassName(
+			raw?.metadataMenuClassName,
+			languageDefaults.metadataMenuClassName,
+		),
 		markerSizeRules: normalizeMarkerSizeRules(raw?.markerSizeRules),
 	};
 }
@@ -1900,6 +1983,27 @@ export class TravelAtlasSettingTab extends PluginSettingTab {
 		this.normalizeAndSyncRegistry();
 
 		const s = tr().settings;
+		const languageDefaults = LANGUAGE_DEFAULTS[this.plugin.settings.language];
+
+		new Setting(containerEl)
+			.setName(s.language.name)
+			.setDesc(s.language.desc)
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption("en", "English")
+					.addOption("ru", "Русский")
+					.setValue(this.plugin.settings.language)
+					.onChange(async (value) => {
+						if (!isPluginLanguage(value) || value === this.plugin.settings.language) {
+							return;
+						}
+						this.plugin.settings.language = value;
+						applyPluginLanguage(value);
+						await this.plugin.saveSettings();
+						new Notice(tr().notices.languageChanged);
+						this.display();
+					}),
+			);
 
 		this.renderTypesSection(containerEl);
 		this.renderStatusesSection(containerEl);
@@ -2027,10 +2131,10 @@ export class TravelAtlasSettingTab extends PluginSettingTab {
 		this.renderFolderSetting({
 			containerEl,
 			name: s.foldersSection.travelRootName,
-			desc: s.foldersSection.travelRootDesc(DEFAULT_TRAVEL_ROOT_FOLDER),
-			placeholder: DEFAULT_TRAVEL_ROOT_FOLDER,
+			desc: s.foldersSection.travelRootDesc(languageDefaults.travelRootFolder),
+			placeholder: languageDefaults.travelRootFolder,
 			getValue: () => this.plugin.settings.travelRootFolder,
-			normalize: normalizeTravelRootFolder,
+			normalize: (raw) => normalizeTravelRootFolder(raw, languageDefaults.travelRootFolder),
 			onApply: async (nextValue, changed) => {
 				this.plugin.settings.travelRootFolder = nextValue;
 				await this.plugin.saveSettings();
@@ -2058,7 +2162,7 @@ export class TravelAtlasSettingTab extends PluginSettingTab {
 		this.renderFolderSetting({
 			containerEl,
 			name: s.templatesSection.folderName,
-			desc: s.templatesSection.folderDesc(DEFAULT_TEMPLATE_FILENAME),
+			desc: s.templatesSection.folderDesc(languageDefaults.templateFilename),
 			placeholder: DEFAULT_TEMPLATE_FOLDER,
 			getValue: () => this.plugin.settings.templateFolder,
 			normalize: normalizeTemplateFolder,
@@ -2070,7 +2174,7 @@ export class TravelAtlasSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName(s.templatesSection.defaultTemplateName)
-			.setDesc(s.templatesSection.defaultTemplateDesc(DEFAULT_TEMPLATE_FILENAME))
+			.setDesc(s.templatesSection.defaultTemplateDesc(languageDefaults.templateFilename))
 			.addButton((btn) =>
 				btn
 					.setButtonText(s.templatesSection.createDefaultTemplateBtn)
@@ -2107,7 +2211,7 @@ export class TravelAtlasSettingTab extends PluginSettingTab {
 		descEl.setText(
 			ts.noteTemplatesDesc(
 				this.plugin.settings.templateFolder,
-				DEFAULT_TEMPLATE_FILENAME,
+				getDefaultTemplateFilename(this.plugin.settings.language),
 			),
 		);
 
@@ -2286,28 +2390,58 @@ export class TravelAtlasSettingTab extends PluginSettingTab {
 					}),
 			);
 
+		const defaultClassName =
+			LANGUAGE_DEFAULTS[this.plugin.settings.language].metadataMenuClassName;
 		new Setting(containerEl)
 			.setName(mm.classNameLabel)
-			.setDesc(mm.classNameDesc(DEFAULT_METADATA_MENU_CLASS_NAME))
+			.setDesc(mm.classNameDesc(defaultClassName))
 			.addText((text) => {
 				text
-					.setPlaceholder(DEFAULT_METADATA_MENU_CLASS_NAME)
+					.setPlaceholder(defaultClassName)
 					.setValue(this.plugin.settings.metadataMenuClassName)
 					.onChange(async (value) => {
 						this.plugin.settings.metadataMenuClassName =
-							normalizeMetadataMenuClassName(value);
+							normalizeMetadataMenuClassName(value, defaultClassName);
 						await this.plugin.saveSettings();
 						void refreshStatusHint();
 					});
 				text.inputEl.addEventListener("blur", () => {
 					const normalized = normalizeMetadataMenuClassName(
 						text.inputEl.value,
+						defaultClassName,
 					);
 					if (text.inputEl.value !== normalized) {
 						text.setValue(normalized);
 					}
 				});
 			});
+
+		new Setting(containerEl)
+			.setName(mm.createClassName)
+			.setDesc(mm.createClassDesc(YAML_FIELDS.type, YAML_FIELDS.status))
+			.addButton((btn) =>
+				btn.setButtonText(mm.createClassBtn).onClick(async () => {
+					if (!this.plugin.createMetadataMenuClass) {
+						return;
+					}
+					try {
+						const result = await this.plugin.createMetadataMenuClass();
+						if (!result) {
+							new Notice(tr().notices.metadataMenuNotEnabled);
+							return;
+						}
+						new Notice(
+							result.created
+								? tr().notices.metadataMenuClassCreated(result.path)
+								: tr().notices.metadataMenuClassExists(result.path),
+						);
+						this.display();
+					} catch (error) {
+						const msg = error instanceof Error ? error.message : String(error);
+						new Notice(msg);
+					}
+				}),
+			);
 
 		// Показываем подсказку/состояние класса сразу под настройками синхронизации.
 		statusEl = containerEl.createDiv({

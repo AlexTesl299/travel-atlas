@@ -73,7 +73,7 @@ import {
 	removeMarkerSizeRule,
 	upsertMarkerSizeRule,
 } from "./settings";
-import { tr } from "./i18n";
+import { getUiLocale, tr } from "./i18n";
 
 export const VIEW_TYPE_WORLD_MAP = "travel-atlas-world";
 
@@ -1910,7 +1910,12 @@ export class WorldMapView extends ItemView {
 		if (!properties) {
 			return "";
 		}
-		for (const key of ["name:ru", "name:en", "name:latin", "name"] as const) {
+		// Название на языке плагина, затем английское/латиница/местное (как в подписях карты).
+		const keys =
+			getUiLocale() === "ru"
+				? ["name:ru", "name:en", "name:latin", "name"]
+				: ["name:en", "name:latin", "name"];
+		for (const key of keys) {
 			const val = properties[key];
 			if (typeof val === "string" && val.trim()) {
 				return val.trim();

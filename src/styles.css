@@ -1128,3 +1128,83 @@ button.travel-atlas-create-folder-chip.is-active {
 .travel-atlas-size-delete-btn:hover {
 	color: var(--text-error, #e5534b);
 }
+
+/* Gallery grid for the [!gallery] callout used in the default travel note template. */
+
+.callout[data-callout="gallery"] {
+	--callout-color: var(--color-base-50, 128, 128, 128);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	padding: var(--size-4-3, 12px);
+	margin: var(--size-4-3, 12px) 0;
+}
+
+.callout[data-callout="gallery"] > .callout-title,
+.callout[data-callout="gallery"] .callout-fold {
+	display: none;
+}
+
+.callout[data-callout="gallery"] > .callout-content,
+.callout[data-callout="gallery"].is-collapsed > .callout-content {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: var(--size-4-2, 8px);
+	padding: 0;
+	margin: 0;
+}
+
+.callout[data-callout="gallery"] > .callout-content > p {
+	display: contents;
+	margin: 0;
+}
+
+.callout[data-callout="gallery"] > .callout-content p > br {
+	display: none;
+}
+
+.callout[data-callout="gallery"] .callout-content .internal-embed {
+	min-width: 0;
+}
+
+.callout[data-callout="gallery"] .callout-content .internal-embed.image-embed {
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	overflow: hidden;
+	border-radius: var(--radius-m, 8px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary-alt);
+	margin: 0;
+	transition: border-color 0.15s ease;
+}
+
+.callout[data-callout="gallery"] .callout-content .internal-embed.image-embed:hover {
+	border-color: var(--background-modifier-border-hover, var(--text-muted));
+}
+
+.callout[data-callout="gallery"] .callout-content .internal-embed.image-embed img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	object-fit: cover;
+	margin: 0;
+	border-radius: 0;
+}
+
+.callout[data-callout="gallery"] .callout-content > img,
+.callout[data-callout="gallery"] .callout-content > p > img {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-width: none;
+	max-height: none;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	border-radius: var(--radius-m, 8px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary-alt);
+	margin: 0;
+}

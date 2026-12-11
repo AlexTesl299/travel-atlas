@@ -1,9 +1,8 @@
 /**
  * Централизованная конфигурация имён YAML-полей frontmatter.
  *
- * По умолчанию используются русские ключи, совместимые с существующим хранилищем.
- * Чтобы переключить плагин на английские имена полей (или задать собственные),
- * измените пресет в `ACTIVE_YAML_FIELD_LOCALE` или передайте свои имена в `YAML_FIELDS`.
+ * Активный набор ключей задаётся настройкой языка плагина (английский по умолчанию).
+ * При чтении принимаются ключи обоих языков, поэтому смена языка не ломает существующие заметки.
  */
 
 export type YamlFieldLocale = "ru" | "en";
@@ -58,7 +57,15 @@ export const ENGLISH_YAML_FIELDS: YamlFieldNames = {
 	summary: "summary",
 	osm: "osm",
 	googleMaps: "google_maps",
-	googleMapsAliases: ["google_maps", "google maps", "google_map", "gmaps"],
+	googleMapsAliases: [
+		"google_maps",
+		"google maps",
+		"google_map",
+		"gmaps",
+		"гугл_карта",
+		"гугл_карты",
+		"гугл карта",
+	],
 };
 
 export const YAML_FIELD_PRESETS: Record<YamlFieldLocale, YamlFieldNames> = {
@@ -69,7 +76,7 @@ export const YAML_FIELD_PRESETS: Record<YamlFieldLocale, YamlFieldNames> = {
 /**
  * Активный пресет имён YAML-полей. Поменяйте на `"en"`, чтобы переключить поля на английский.
  */
-export const ACTIVE_YAML_FIELD_LOCALE: YamlFieldLocale = "ru";
+export const ACTIVE_YAML_FIELD_LOCALE: YamlFieldLocale = "en";
 
 export let YAML_FIELDS: YamlFieldNames = {
 	...YAML_FIELD_PRESETS[ACTIVE_YAML_FIELD_LOCALE],
@@ -92,4 +99,50 @@ export function setYamlFieldsLocale(locale: YamlFieldLocale): YamlFieldNames {
  */
 export function getYamlFields(locale?: YamlFieldLocale): YamlFieldNames {
 	return locale ? YAML_FIELD_PRESETS[locale] : YAML_FIELDS;
+}
+
+export type YamlFieldId = Exclude<keyof YamlFieldNames, "googleMapsAliases">;
+
+/**
+ * Возвращает все допустимые имена ключа поля: сначала для активного языка, затем для остальных.
+ */
+export function getFrontmatterKeyCandidates(field: YamlFieldId): string[] {
+	const candidates = [YAML_FIELDS[field]];
+	for (const preset of Object.values(YAML_FIELD_PRESETS)) {
+		if (!candidates.includes(preset[field])) {
+			candidates.push(preset[field]);
+		}
+	}
+	return candidates;
+}
+
+/**
+ * Находит ключ поля, который уже есть в frontmatter (на любом языке), иначе — ключ активного языка.
+ * Запись через этот ключ не создаёт дубликатов вроде `тип` + `type` в одной заметке.
+ */
+export function resolveFrontmatterKey(
+	frontmatter: Record<string, unknown> | null | undefined,
+	field: YamlFieldId,
+): string {
+	if (frontmatter && typeof frontmatter === "object") {
+		for (const key of getFrontmatterKeyCandidates(field)) {
+			if (Object.prototype.hasOwnProperty.call(frontmatter, key)) {
+				return key;
+			}
+		}
+	}
+	return YAML_FIELDS[field];
+}
+
+/**
+ * Читает значение поля frontmatter с учётом ключей на любом поддерживаемом языке.
+ */
+export function readFrontmatterField(
+	frontmatter: Record<string, unknown> | null | undefined,
+	field: YamlFieldId,
+): unknown {
+	if (!frontmatter || typeof frontmatter !== "object") {
+		return undefined;
+	}
+	return frontmatter[resolveFrontmatterKey(frontmatter, field)];
 }

@@ -394,6 +394,16 @@ export class Geocoder extends Events {
 		return normalizeGeocoderUrl(raw);
 	}
 
+	/**
+	 * Ключ кэша для ответов, зависящих от языка (поиск и обратное геокодирование):
+	 * названия в них приходят на языке плагина. Русские ключи остаются без префикса,
+	 * чтобы кэш, накопленный до появления выбора языка, продолжал работать.
+	 */
+	private scopeLocalizedCacheKey(rawKey: string): string {
+		const locale = getUiLocale();
+		return this.scopeCacheKey(locale === "ru" ? rawKey : `${locale}|${rawKey}`);
+	}
+
 	private scopeCacheKey(rawKey: string): string {
 		const baseUrl = this.getBaseUrl();
 		return baseUrl === DEFAULT_GEOCODER_URL ? rawKey : `${baseUrl}|${rawKey}`;
@@ -470,7 +480,7 @@ export class Geocoder extends Events {
 
 		await this.ensureCacheLoaded();
 
-		const key = this.scopeCacheKey(makeCacheKey(normalizedQuery));
+		const key = this.scopeLocalizedCacheKey(makeCacheKey(normalizedQuery));
 		const cached = this.searchCache.get(key);
 		if (cached) {
 			return cloneResults(cached.results);
@@ -520,7 +530,7 @@ export class Geocoder extends Events {
 
 		const latStr = lat.toFixed(6);
 		const lonStr = lon.toFixed(6);
-		const key = this.scopeCacheKey(`${latStr},${lonStr}`);
+		const key = this.scopeLocalizedCacheKey(`${latStr},${lonStr}`);
 
 		const cached = this.reverseCache.get(key);
 		if (cached) {

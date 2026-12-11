@@ -9,7 +9,7 @@ import {
 } from "obsidian";
 import { extractAnyHttpUrl, parseCoordinatesFromGoogleMapsUrl } from "./coordParser";
 import { normalizeLongitude } from "./countries";
-import { YAML_FIELDS } from "./fields";
+import { readFrontmatterField, resolveFrontmatterKey, YAML_FIELDS } from "./fields";
 import {
 	BUILTIN_STATUS_IDS,
 	BUILTIN_TYPE_IDS,
@@ -24,7 +24,7 @@ import {
 } from "./registry";
 import type { Settings } from "./settings";
 
-export const TRAVEL_ROOT_FOLDER = "Путешествия";
+export const TRAVEL_ROOT_FOLDER = "Travel";
 export const GOOGLE_MAPS_FIELD_KEY = YAML_FIELDS.googleMaps;
 export const GOOGLE_MAPS_FIELD_ALIASES: readonly string[] = YAML_FIELDS.googleMapsAliases;
 
@@ -205,8 +205,8 @@ export function parseTravelNoteCategory(
 	if (!frontmatter) {
 		return null;
 	}
-	const rawType = extractFirstElementString(frontmatter[YAML_FIELDS.type]);
-	const rawClass = extractFirstElementString(frontmatter[YAML_FIELDS.legacyClass]);
+	const rawType = extractFirstElementString(readFrontmatterField(frontmatter, "type"));
+	const rawClass = extractFirstElementString(readFrontmatterField(frontmatter, "legacyClass"));
 	return resolveTypeAndGeometry(rawType, rawClass, registrySource);
 }
 
@@ -301,7 +301,7 @@ export function writeCoordinatesToFrontmatter(
 	lon: number,
 ): [string, string] {
 	const pair = formatCoordinatesForFrontmatter(lat, lon);
-	frontmatter[YAML_FIELDS.coordinates] = pair;
+	frontmatter[resolveFrontmatterKey(frontmatter, "coordinates")] = pair;
 	return pair;
 }
 
@@ -312,7 +312,7 @@ export function writeCoordinatesToFrontmatter(
 export function normalizeFrontmatterCoordinates(
 	frontmatter: Record<string, unknown>,
 ): boolean {
-	const coordKey = YAML_FIELDS.coordinates;
+	const coordKey = resolveFrontmatterKey(frontmatter, "coordinates");
 	if (!(coordKey in frontmatter) || frontmatter[coordKey] == null) {
 		return false;
 	}
@@ -461,15 +461,15 @@ export function parseTravelFrontmatter(
 		return null;
 	}
 
-	const rawTypeInput = extractFirstElementString(frontmatter[YAML_FIELDS.type]);
-	const rawClassInput = extractFirstElementString(frontmatter[YAML_FIELDS.legacyClass]);
+	const rawTypeInput = extractFirstElementString(readFrontmatterField(frontmatter, "type"));
+	const rawClassInput = extractFirstElementString(readFrontmatterField(frontmatter, "legacyClass"));
 	const category = resolveTypeAndGeometry(rawTypeInput, rawClassInput, registrySource);
 	if (!category) {
 		return null;
 	}
 
 	const googleMapsUrl = parseGoogleMapsUrl(frontmatter);
-	let coordinates = parseCoordinates(frontmatter[YAML_FIELDS.coordinates]);
+	let coordinates = parseCoordinates(readFrontmatterField(frontmatter, "coordinates"));
 	if (!coordinates && googleMapsUrl) {
 		const coordsFromLink = parseCoordinatesFromGoogleMapsUrl(googleMapsUrl);
 		if (coordsFromLink) {
@@ -480,16 +480,16 @@ export function parseTravelFrontmatter(
 		}
 	}
 
-	const rawStatusInput = extractFirstElementString(frontmatter[YAML_FIELDS.status]);
+	const rawStatusInput = extractFirstElementString(readFrontmatterField(frontmatter, "status"));
 
 	return {
 		type: category.type,
 		geometry: category.geometry,
 		coordinates,
-		countryIso: parseCountryIso(frontmatter[YAML_FIELDS.countryIso]),
-		rawStatus: parseRawStatus(frontmatter[YAML_FIELDS.status], registrySource),
-		summary: parseOptionalString(frontmatter[YAML_FIELDS.summary]),
-		osm: parseOptionalString(frontmatter[YAML_FIELDS.osm]),
+		countryIso: parseCountryIso(readFrontmatterField(frontmatter, "countryIso")),
+		rawStatus: parseRawStatus(readFrontmatterField(frontmatter, "status"), registrySource),
+		summary: parseOptionalString(readFrontmatterField(frontmatter, "summary")),
+		osm: parseOptionalString(readFrontmatterField(frontmatter, "osm")),
 		googleMapsUrl,
 		rawTypeInput,
 		rawClassInput,

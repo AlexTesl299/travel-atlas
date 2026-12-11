@@ -1,6 +1,6 @@
 import { moment } from "obsidian";
 import type { TypeGeometry } from "./registry";
-import { YAML_FIELDS } from "./fields";
+import { setYamlFieldsLocale, YAML_FIELDS } from "./fields";
 
 export type UiLocale = "ru" | "en";
 
@@ -51,6 +51,14 @@ export function getUiLocale(): UiLocale {
  */
 export function setUiLocaleOverride(locale: UiLocale | null): void {
 	uiLocaleOverride = locale;
+}
+
+/**
+ * Применяет язык плагина из настроек: интерфейс и имена YAML-полей для записи.
+ */
+export function applyPluginLanguage(language: UiLocale): void {
+	uiLocaleOverride = language;
+	setYamlFieldsLocale(language);
 }
 
 /**
@@ -175,6 +183,10 @@ export interface TranslationTable {
 		templateCreated: (path: string) => string;
 		templateAlreadyExists: (path: string) => string;
 		templateCreateFailed: (msg: string) => string;
+		languageChanged: string;
+		metadataMenuClassCreated: (path: string) => string;
+		metadataMenuClassExists: (path: string) => string;
+		metadataMenuNotEnabled: string;
 		typeNameEmpty: string;
 		typeAlreadyExists: (label: string) => string;
 		statusNameEmpty: string;
@@ -266,8 +278,16 @@ export interface TranslationTable {
 		statusDuplicateOrReserved: (label: string) => string;
 		nominatimInvalidResponse: string;
 	};
+	noteTemplate: {
+		photosHeading: string;
+		storyHeading: string;
+	};
 	settings: {
 		title: string;
+		language: {
+			name: string;
+			desc: string;
+		};
 		geometryOptions: Record<TypeGeometry, string>;
 		geometryShort: Record<TypeGeometry, string>;
 		quickCreate: {
@@ -381,6 +401,9 @@ export interface TranslationTable {
 			enableDesc: (typeField: string, statusField: string) => string;
 			classNameLabel: string;
 			classNameDesc: (defaultName: string) => string;
+			createClassName: string;
+			createClassDesc: (typeField: string, statusField: string) => string;
+			createClassBtn: string;
 			missingFileLine: (expectedPath: string) => string;
 			pluginDisabledLine: string;
 			manualCreateLine: (
@@ -524,6 +547,11 @@ const EN_MESSAGES: TranslationTable = {
 		templateCreated: (path) => `Template created: ${path}`,
 		templateAlreadyExists: (path) => `Template already exists: ${path}`,
 		templateCreateFailed: (msg) => `Failed to create template: ${msg}`,
+		languageChanged:
+			"Language changed. Reload Obsidian (or turn Travel Atlas off and on) to update commands and open maps.",
+		metadataMenuClassCreated: (path) => `Metadata Menu fileClass created: ${path}`,
+		metadataMenuClassExists: (path) => `Metadata Menu fileClass already exists: ${path}`,
+		metadataMenuNotEnabled: "Install and enable the Metadata Menu plugin first.",
 		typeNameEmpty: "Type name cannot be empty",
 		typeAlreadyExists: (label) => `Type "${label}" already exists in registry`,
 		statusNameEmpty: "Status name cannot be empty",
@@ -630,8 +658,16 @@ const EN_MESSAGES: TranslationTable = {
 			`Status "${label}" already exists or is reserved`,
 		nominatimInvalidResponse: "Invalid Nominatim response: expected an array",
 	},
+	noteTemplate: {
+		photosHeading: "Photos",
+		storyHeading: "Story",
+	},
 	settings: {
 		title: "Travel Atlas",
+		language: {
+			name: "Language",
+			desc: "Language of the plugin interface, default template and frontmatter fields (type, status…). Notes with fields in either language keep working.",
+		},
 		geometryOptions: {
 			point: "Point (point)",
 			city: "City (city)",
@@ -773,8 +809,12 @@ const EN_MESSAGES: TranslationTable = {
 			classNameLabel: "FileClass name",
 			classNameDesc: (defaultName) =>
 				`Class note name inside Metadata Menu class folder (default "${defaultName}", .md optional).`,
+			createClassName: "Create fileClass",
+			createClassDesc: (typeField, statusField) =>
+				`Creates a Metadata Menu fileClass with "${typeField}" and "${statusField}" dropdowns filled from your types and statuses, applied to the travel folder. Never overwrites an existing file.`,
+			createClassBtn: "Create fileClass",
 			missingFileLine: (expectedPath) =>
-				`FileClass "${expectedPath}" not found. Plugin will not create a fileClass from scratch.`,
+				`FileClass "${expectedPath}" not found. Use "Create fileClass" above to create it.`,
 			pluginDisabledLine: "Metadata Menu plugin is currently disabled in Obsidian.",
 			manualCreateLine: (expectedPath, classFolder, typeField, statusField) =>
 				`Create manually: run command "Metadata Menu: Create a new fileClass" or create note "${expectedPath}" in folder "${classFolder}" and add "${typeField}" and "${statusField}" Select fields with ValuesList source in YAML frontmatter.`,
@@ -911,6 +951,11 @@ const RU_MESSAGES: TranslationTable = {
 		cacheCleared: (removedCount) => `Кэш очищен (удалено записей: ${removedCount})`,
 		templateCreateFailedNoop: "Не удалось создать шаблон",
 		templateCreated: (path) => `Шаблон создан: ${path}`,
+		languageChanged:
+			"Язык изменён. Перезапустите Obsidian (или выключите и включите Travel Atlas), чтобы обновить команды и открытые карты.",
+		metadataMenuClassCreated: (path) => `Класс Metadata Menu создан: ${path}`,
+		metadataMenuClassExists: (path) => `Класс Metadata Menu уже существует: ${path}`,
+		metadataMenuNotEnabled: "Сначала установите и включите плагин Metadata Menu.",
 		templateAlreadyExists: (path) => `Шаблон уже существует: ${path}`,
 		templateCreateFailed: (msg) => `Не удалось создать шаблон: ${msg}`,
 		typeNameEmpty: "Название типа не может быть пустым",
@@ -1020,8 +1065,16 @@ const RU_MESSAGES: TranslationTable = {
 			`Статус «${label}» уже существует или зарезервирован`,
 		nominatimInvalidResponse: "Некорректный ответ Nominatim: ожидался массив",
 	},
+	noteTemplate: {
+		photosHeading: "Фотки",
+		storyHeading: "История",
+	},
 	settings: {
 		title: "Travel Atlas",
+		language: {
+			name: "Язык",
+			desc: "Язык интерфейса плагина, шаблона по умолчанию и полей заметок (тип, статус…). Заметки с полями на любом из языков продолжают работать.",
+		},
 		geometryOptions: {
 			point: "Точка (point)",
 			city: "Город (city)",
@@ -1163,8 +1216,12 @@ const RU_MESSAGES: TranslationTable = {
 			classNameLabel: "Имя класса файла",
 			classNameDesc: (defaultName) =>
 				`Название заметки класса в папке Metadata Menu (по умолчанию «${defaultName}», .md указывать не нужно).`,
+			createClassName: "Создать класс",
+			createClassDesc: (typeField, statusField) =>
+				`Создаёт класс Metadata Menu с выпадающими списками «${typeField}» и «${statusField}» из ваших типов и статусов и привязывает его к папке путешествий. Существующий файл не перезаписывается.`,
+			createClassBtn: "Создать класс",
 			missingFileLine: (expectedPath) =>
-				`Файл класса «${expectedPath}» не найден. Плагин не создаёт файл класса с нуля.`,
+				`Файл класса «${expectedPath}» не найден. Создайте его кнопкой «Создать класс» выше.`,
 			pluginDisabledLine: "Плагин Metadata Menu сейчас выключен в Obsidian.",
 			manualCreateLine: (expectedPath, classFolder, typeField, statusField) =>
 				`Как создать вручную: откройте палитру команд («Metadata Menu: Create a new fileClass») или создайте заметку «${expectedPath}» в папке «${classFolder}» и добавьте в YAML-шапку (fields) поля «${typeField}» и «${statusField}» с типом Select и источником ValuesList.`,

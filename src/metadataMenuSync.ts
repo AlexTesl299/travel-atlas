@@ -1,7 +1,7 @@
 import { type App, Notice, TFile, normalizePath, parseYaml } from "obsidian";
-import { YAML_FIELDS } from "./fields";
+import { getFrontmatterKeyCandidates, YAML_FIELDS } from "./fields";
 import { tr } from "./i18n";
-import { normalizeRegistryKey } from "./registry";
+import { getAssignableStatuses, normalizeRegistryKey } from "./registry";
 import {
 	DEFAULT_METADATA_MENU_CLASS_NAME,
 	findVaultFileByPathCaseInsensitive,
@@ -16,8 +16,10 @@ export const METADATA_MENU_UNRECOGNIZED_NOTICE =
 
 export type MetadataMenuFieldKind = "type" | "status" | "тип" | "статус";
 
-function resolveMetadataMenuFieldName(kind: MetadataMenuFieldKind): string {
-	return kind === "type" || kind === "тип" ? YAML_FIELDS.type : YAML_FIELDS.status;
+function resolveMetadataMenuFieldNames(kind: MetadataMenuFieldKind): string[] {
+	return getFrontmatterKeyCandidates(kind === "type" || kind === "тип" ? "type" : "status").map(
+		(name) => name.trim().toLowerCase(),
+	);
 }
 
 export type MetadataMenuSyncStatus =
@@ -113,13 +115,13 @@ function findValidSelectField(
 		return null;
 	}
 
-	const targetName = resolveMetadataMenuFieldName(fieldKind).trim().toLowerCase();
+	const targetNames = resolveMetadataMenuFieldNames(fieldKind);
 	const rawFields: unknown[] = frontmatter.fields;
 	const matchedField = rawFields.find(
 		(item) =>
 			isPlainRecord(item) &&
 			typeof item.name === "string" &&
-			item.name.trim().toLowerCase() === targetName,
+			targetNames.includes(item.name.trim().toLowerCase()),
 	);
 	if (!matchedField || !isPlainRecord(matchedField)) {
 		return null;
@@ -482,4 +484,103 @@ export async function syncValueToMetadataMenuClass(
 		key: writtenKey,
 		backupCreated,
 	};
+}
+
+function randomFieldId(): string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+	let id = "";
+	for (let i = 0; i < 6; i++) {
+		id += alphabet[Math.floor(Math.random() * alphabet.length)];
+	}
+	return id;
+}
+
+function buildSelectFieldYaml(name: string, id: string, values: readonly string[]): string[] {
+	const lines = [
+		`  - name: ${JSON.stringify(name)}`,
+		"    type: Select",
+		"    options:",
+		"      sourceType: ValuesList",
+		"      valuesList:",
+	];
+	values.forEach((value, index) => {
+		lines.push(`        "${index + 1}": ${JSON.stringify(value)}`);
+	});
+	lines.push('    path: ""', `    id: ${id}`);
+	return lines;
+}
+
+/**
+ * Собирает содержимое файла класса Metadata Menu с полями-списками типа и статуса,
+ * привязанного к папке путешествий (формат fileClass Metadata Menu 0.8).
+ */
+export function buildMetadataMenuClassContent(
+	typeValues: readonly string[],
+	statusValues: readonly string[],
+	travelRootFolder: string,
+): string {
+	const typeId = randomFieldId();
+	const statusId = randomFieldId();
+	return [
+		"---",
+		"fields:",
+		...buildSelectFieldYaml(YAML_FIELDS.type, typeId, typeValues),
+		...buildSelectFieldYaml(YAML_FIELDS.status, statusId, statusValues),
+		'version: "2.3"',
+		"limit: 20",
+		"mapWithTag: false",
+		"icon: map-pin",
+		"tagNames:",
+		"filesPaths:",
+		`  - ${JSON.stringify(travelRootFolder)}`,
+		"bookmarksGroups:",
+		"excludes:",
+		"extends:",
+		"savedViews: []",
+		"favoriteView:",
+		"fieldsOrder:",
+		`  - ${typeId}`,
+		`  - ${statusId}`,
+		"---",
+		"",
+	].join("\n");
+}
+
+/**
+ * Создаёт файл класса Metadata Menu, если плагин Metadata Menu включён и файла ещё нет.
+ * Возвращает `null`, если Metadata Menu не включён. Существующий файл не перезаписывается.
+ */
+export async function createMetadataMenuClassFile(
+	plugin: Pick<SettingsPluginHost, "app" | "settings"> &
+		Partial<Pick<SettingsPluginHost, "saveSettings">>,
+): Promise<{ created: boolean; path: string } | null> {
+	const { app, settings } = plugin;
+	if (!isMetadataMenuEnabled(app)) {
+		return null;
+	}
+
+	const classFolder = await resolveMetadataMenuClassFolder(app);
+	const expectedPath = buildMetadataMenuClassPath(classFolder, settings.metadataMenuClassName);
+	const existing = findVaultFileByPathCaseInsensitive(app, expectedPath);
+	if (existing) {
+		return { created: false, path: existing.path };
+	}
+
+	if (classFolder && !app.vault.getAbstractFileByPath(classFolder)) {
+		await app.vault.createFolder(classFolder);
+	}
+
+	const typeValues = settings.registry.types.map((item) => item.label);
+	const statusValues = getAssignableStatuses(settings).map((item) => item.label);
+	await app.vault.create(
+		expectedPath,
+		buildMetadataMenuClassContent(typeValues, statusValues, settings.travelRootFolder),
+	);
+
+	if (!settings.metadataMenuSyncEnabled) {
+		// Новые типы и статусы будут дописываться в созданный класс автоматически.
+		settings.metadataMenuSyncEnabled = true;
+		await plugin.saveSettings?.();
+	}
+	return { created: true, path: expectedPath };
 }

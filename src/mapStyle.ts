@@ -6,6 +6,7 @@ import type {
 } from "maplibre-gl";
 import { getCountriesGeoJSON } from "./countries";
 import { resolveCountryId } from "./countryCodes";
+import { getUiLocale } from "./i18n";
 import { makeEmojiIconId, PLAIN_EMOJI_FRAME } from "./mapEmojiIcons";
 import { type EffectiveStatus, stripOrderPrefix, type TravelNoteEntry } from "./noteIndex";
 import {
@@ -205,13 +206,14 @@ export function readObsidianMapColors(targetEl?: HTMLElement): MapThemeColors {
 	};
 }
 
-const LOCALIZED_NAME_EXPRESSION: ExpressionSpecification = [
-	"coalesce",
-	["get", "name:ru"],
-	["get", "name:en"],
-	["get", "name:latin"],
-	["get", "name"],
-];
+/**
+ * Подписи карты на языке плагина: сначала название на этом языке, затем английское/латиница/местное.
+ */
+function getLocalizedNameExpression(): ExpressionSpecification {
+	const preferred: ExpressionSpecification[] =
+		getUiLocale() === "ru" ? [["get", "name:ru"], ["get", "name:en"]] : [["get", "name:en"]];
+	return ["coalesce", ...preferred, ["get", "name:latin"], ["get", "name"]];
+}
 
 const IS_POLYGON: ExpressionSpecification = [
 	"match",
@@ -1763,7 +1765,7 @@ export function buildStyle(
 				layout: {
 					"symbol-placement": "line",
 					"symbol-spacing": 350,
-					"text-field": LOCALIZED_NAME_EXPRESSION,
+					"text-field": getLocalizedNameExpression(),
 					"text-font": ["Noto Sans Regular"],
 					"text-max-angle": 30,
 					"text-size": 10.5,
@@ -1787,7 +1789,7 @@ export function buildStyle(
 					["match", ["get", "class"], ["village", "suburb", "neighbourhood"], true, false],
 				],
 				layout: {
-					"text-field": LOCALIZED_NAME_EXPRESSION,
+					"text-field": getLocalizedNameExpression(),
 					"text-font": ["Noto Sans Regular"],
 					"text-size": ["interpolate", ["linear"], ["zoom"], 11, 10, 15, 12],
 				},
@@ -1810,7 +1812,7 @@ export function buildStyle(
 					["==", ["get", "class"], "town"],
 				],
 				layout: {
-					"text-field": LOCALIZED_NAME_EXPRESSION,
+					"text-field": getLocalizedNameExpression(),
 					"text-font": ["Noto Sans Regular"],
 					"text-letter-spacing": 0,
 					"text-size": ["interpolate", ["linear"], ["zoom"], 7, 9.2, 13, 11.5],
@@ -1835,7 +1837,7 @@ export function buildStyle(
 					["any", ["!", ["has", "rank"]], [">", ["get", "rank"], 3]],
 				],
 				layout: {
-					"text-field": LOCALIZED_NAME_EXPRESSION,
+					"text-field": getLocalizedNameExpression(),
 					"text-font": ["Noto Sans Regular"],
 					"text-letter-spacing": 0,
 					"text-size": ["interpolate", ["linear"], ["zoom"], 5, 9.5, 10, 11.5, 14, 13],
@@ -1861,7 +1863,7 @@ export function buildStyle(
 					["<=", ["get", "rank"], 3],
 				],
 				layout: {
-					"text-field": LOCALIZED_NAME_EXPRESSION,
+					"text-field": getLocalizedNameExpression(),
 					"text-font": ["Noto Sans Bold"],
 					"text-letter-spacing": 0,
 					"text-size": ["interpolate", ["linear"], ["zoom"], 3, 9.5, 7, 11.5, 12, 14],
@@ -1886,7 +1888,7 @@ export function buildStyle(
 					["any", ["!", ["has", "rank"]], [">", ["get", "rank"], 1]],
 				],
 				layout: {
-					"text-field": LOCALIZED_NAME_EXPRESSION,
+					"text-field": getLocalizedNameExpression(),
 					"text-font": ["Noto Sans Bold"],
 					"text-transform": "uppercase",
 					"text-letter-spacing": 0.22,
@@ -1914,7 +1916,7 @@ export function buildStyle(
 					["<=", ["get", "rank"], 1],
 				],
 				layout: {
-					"text-field": LOCALIZED_NAME_EXPRESSION,
+					"text-field": getLocalizedNameExpression(),
 					"text-font": ["Noto Sans Bold"],
 					"text-transform": "uppercase",
 					"text-letter-spacing": 0.28,
